@@ -10,5 +10,8 @@ begin
       data jsonb not null,
       updated_at timestamptz not null default now())', t);
     execute format('alter table %I enable row level security', t);
+    -- New Supabase projects grant nothing by default: give access to the server only, never to the public keys.
+    execute format('revoke all on table %I from anon, authenticated', t);
+    execute format('grant select, insert, update, delete on table %I to service_role', t);
   end loop;
 end $$;
