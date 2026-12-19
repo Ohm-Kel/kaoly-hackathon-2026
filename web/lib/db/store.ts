@@ -59,6 +59,26 @@ export async function clearAll(): Promise<void> {
 }
 
 /**
+ * Replaces a draft only if it is still the one that was read. An office approval that landed in between wins,
+ * so a late report can never undo it. Without a previous draft, only a first one is accepted.
+ */
+export async function replaceDraft(before: Draft | null, next: Draft): Promise<boolean> {
+  if (!client) {
+    const db = local(), now = db.drafts?.[next.id];
+    if (before ? now?.createdAt !== before.createdAt || now.status !== before.status : now) return false;
+    (db.drafts ??= {})[next.id] = next;
+    writeFileSync(FILE, JSON.stringify(db, null, 1));
+    return true;
+  }
+  const updated_at = new Date().toISOString();
+  const { data, error } = before
+    ? await client.from("drafts").update({ data: next, updated_at }).eq("id", before.id).eq("data->>status", before.status).eq("data->>createdAt", before.createdAt).select("id")
+    : await client.from("drafts").upsert({ id: next.id, visit_id: next.visitId, data: next, updated_at }, { onConflict: "id", ignoreDuplicates: true }).select("id");
+  if (error) throw new StoreError(`Enregistrement impossible : ${error.message}`);
+  return data.length === 1;
+}
+
+/**
  * Saves a decision only if this exact draft is still waiting. Two people deciding at the same instant:
  * the database accepts one and the other gets false.
  */
