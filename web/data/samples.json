@@ -3,19 +3,21 @@
   "id": "PLAN-2026-0008",
   "date": "2026-12-01",
   "slot": "08:00-10:00",
-  "branch": "Gennevilliers",
-  "status": "planifiee",
+  "branch": "Paris",
+  "status": "scheduled",
   "type": "revisite",
   "priority": "P1",
   "customer": {
    "id": "CLI-10644",
-   "name": "Pizzeria Fratelli Paris-15e"
+   "name": "Pizzeria Fratelli Paris-15e",
+   "address": "96 rue de la République, 75015 Paris 15e"
   },
   "equipment": {
    "id": "EQ-110282",
    "type": "Chambre froide positive",
    "brand": "Kalda",
-   "model": "KAL-CF330"
+   "model": "KAL-CF330",
+   "location": "cave"
   },
   "technician": {
    "id": "E059",
@@ -26,6 +28,9 @@
    "plan": "Confort"
   },
   "problem": "la CF positive est a 12° depuis ce matin !!",
+  "expectedPart": "COMP-KAL-114",
+  "originId": "INT-IDF-2026-18134",
+  "dispatchNote": "Pièce COMP-KAL-114 reçue, retour planifié avec client (origine INT-IDF-2026-18134).",
   "history": [
    {
     "sourceId": "INT-IDF-2026-18135",
@@ -106,19 +111,21 @@
   "id": "PLAN-2026-0037",
   "date": "2026-12-03",
   "slot": "10:00-12:00",
-  "branch": "Gennevilliers",
-  "status": "en_attente_piece",
+  "branch": "Paris",
+  "status": "awaiting_part",
   "type": "revisite",
   "priority": "P2",
   "customer": {
    "id": "CLI-13970",
-   "name": "La Rital Centre 81"
+   "name": "La Rital Centre 81",
+   "address": "38 avenue Parmentier, 92000 Nanterre"
   },
   "equipment": {
    "id": "EQ-150733",
    "type": "Chambre froide négative",
    "brand": "Polarys",
-   "model": "POL-CF578"
+   "model": "POL-CF578",
+   "location": "comptoir"
   },
   "technician": {
    "id": "E067",
@@ -126,6 +133,9 @@
   },
   "contract": null,
   "problem": "le ventilateur de la CF neg grince",
+  "expectedPart": "VEVAP-POL-100",
+  "originId": "INT-IDF-2026-17852",
+  "dispatchNote": "En attente livraison pièce VEVAP-POL-100 (retour suite à INT-IDF-2026-17852).",
   "history": [
    {
     "sourceId": "INT-IDF-2026-17852",
@@ -218,19 +228,21 @@
   "id": "PLAN-2026-0055",
   "date": "2026-12-02",
   "slot": "13:30-15:30",
-  "branch": "Vénissieux",
-  "status": "planifiee",
+  "branch": "Lyon",
+  "status": "scheduled",
   "type": "revisite",
   "priority": "P3",
   "customer": {
    "id": "411LY0946",
-   "name": "Self Lycée Jean Moulin Sud 12"
+   "name": "Self Lycée Jean Moulin Sud 12",
+   "address": "162 rue Nationale, 69009 Lyon 9e"
   },
   "equipment": {
    "id": "EQ-258996",
    "type": "Chambre froide négative",
    "brand": "Polarys",
-   "model": "POL-CF800"
+   "model": "POL-CF800",
+   "location": "laboratoire"
   },
   "technician": {
    "id": "E092",
@@ -241,6 +253,9 @@
    "plan": "Essentiel"
   },
   "problem": "la CF neg ne démarre plus",
+  "expectedPart": "REGUL-POL-100",
+  "originId": "LY26-5479",
+  "dispatchNote": "Pièce REGUL-POL-100 reçue, retour planifié avec client (origine LY26-5479).",
   "history": [
    {
     "sourceId": "LY26-5479",

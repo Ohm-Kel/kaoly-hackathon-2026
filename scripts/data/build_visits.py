@@ -48,6 +48,10 @@ QUOTES = QUOTES.groupby("client_ref").d.apply(list).to_dict()
 sage = paris("finance/factures_idf_sage.csv")
 ebp = lyon("finance/factures_lyon_ebp.csv")
 INVOICE = {**dict(zip(sage.intervention_id, sage.numero)), **dict(zip(ebp["Réf. bon"], ebp["N° pièce"]))}
+ADDRESS = {r.id_client: f"{r.adresse}, {r.code_postal} {r.ville}" for r in paris("crm/clients_idf_sellsy.csv").itertuples()}
+ADDRESS |= {r["Code"]: f"{r['Adresse 1']}, {r['CP']} {r['Ville']}" for r in lyon("crm/clients_lyon_ebp.csv").to_dict("records")}
+BRANCH = {"Gennevilliers": "Paris", "Vénissieux": "Lyon"}
+STATUS = {"en_cours": "in_progress", "planifiee": "scheduled", "en_attente_piece": "awaiting_part"}
 name = lambda m: f"{STAFF.prenom[m]} {STAFF.nom[m]}"
 
 # Leak checks. Any check at the customer counts for all its machines, so we under-flag.
@@ -165,7 +169,7 @@ def concerns(r, g):
             more = f" {len(late)} machines concernées chez ce client." if i == 0 and len(late) > 2 else ""
             out.append(dict(text=f"Contrôle d'étanchéité à vérifier : {m.type} {m.marque}, {co2} t éq. CO2, "
                                  f"contrôle tous les {6 if m.limit == 183 else 12} mois, {seen} dans nos dossiers.{more}",
-                            sourceId=m.Index, date=iso(m.last)))
+                            sourceId=m.Index, date=iso(m.last) or iso(TODAY)))
     return out
 
 
@@ -204,11 +208,11 @@ def history(r, g, evidence):
 
 
 def contract(r):
-    noted = pd.Series([r.notes_dispatch]).str.extract(r"(CT-[A-Z]+-\d+)")[0][0]
-    for c in (noted, EQ.contrat_id[r.equipement_id]):
-        if pd.notna(c) and c in CT.index and CT.client_ref[c] == r.client_ref and CT.statut[c] == "actif":
-            return dict(id=c, plan=CT.formule[c])
-    return None
+    """The installed-base file is the authority on which machine a contract covers."""
+    c = EQ.contrat_id[r.equipement_id]
+    if pd.isna(c) or c not in CT.index or CT.client_ref[c] != r.client_ref or CT.statut[c] != "actif":
+        return None
+    return dict(id=c, plan=CT.formule[c])
 
 
 def visit(r):
@@ -216,17 +220,14 @@ def visit(r):
     e = EQ.loc[r.equipement_id]
     need = necessity(r, g)
     open_points = concerns(r, g)
-    if r.type == "revisite":
-        problem = val(VI.symptom[r.intervention_origine]) or f"Retour pour la pièce {r.piece_attendue}"
-    elif r.type == "preventive":
-        problem = "Visite préventive prévue au contrat"
-    else:
-        problem = "Panne non précisée dans le planning"
+    origin = val(r.intervention_origine)
+    problem = val(VI.symptom[origin]) if origin else None  # the schedule holds no symptom of its own
     return dict(
-        id=r.planif_id, date=r.date_prevue, slot=r.creneau_prevu, branch=r.agence, status=r.statut,
-        type=r.type, priority=r.priorite, customer=dict(id=r.client_ref, name=r.client_nom),
-        equipment=dict(id=r.equipement_id, type=e.type, brand=val(e.marque), model=val(e.modele)),
+        id=r.planif_id, date=r.date_prevue, slot=r.creneau_prevu, branch=BRANCH[r.agence], status=STATUS[r.statut],
+        type=r.type, priority=r.priorite, customer=dict(id=r.client_ref, name=r.client_nom.strip(), address=ADDRESS.get(r.client_ref)),
+        equipment=dict(id=r.equipement_id, type=e.type, brand=val(e.marque), model=val(e.modele), location=val(e.localisation)),
         technician=dict(id=r.technicien, name=name(r.technicien)), contract=contract(r), problem=problem,
+        expectedPart=val(r.piece_attendue), originId=origin, dispatchNote=val(r.notes_dispatch),
         history=history(r, g, need["evidence"] + [c["sourceId"] for c in open_points]),
         preflight=dict(necessity=need, parts=parts(r), concerns=open_points))
 

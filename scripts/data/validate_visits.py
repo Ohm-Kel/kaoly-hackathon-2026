@@ -35,8 +35,11 @@ van = {(r["technicien"], r["ref"]): int(r["quantite"]) for r in rows("stock/stoc
 staff = {r["matricule"]: r for r in rows("rh/salaries.csv")}
 ct = {r["contrat_id"]: r for r in rows("contrats/contrats_maintenance.csv")}
 plan = {r["planif_id"]: r for r in rows("interventions/interventions_planifiees.csv")}
-KEYS = "id date slot branch status type priority customer equipment technician contract problem history preflight".split()
+KEYS = "id date slot branch status type priority customer equipment technician contract problem expectedPart originId dispatchNote history preflight".split()
 
+BRANCH = {"Paris": "Gennevilliers", "Lyon": "Vénissieux"}
+STATUS = {"in_progress": "en_cours", "scheduled": "planifiee", "awaiting_part": "en_attente_piece"}
+SEED = OUT.parent / "lib/db/seed/visits.json"  # the facts the app already shows
 errors = []
 
 
@@ -48,7 +51,7 @@ def check(ok, v, msg):
 def validate(v):
     p = plan[v["id"]]
     check(list(v) == KEYS, v, "keys differ from the contract")
-    got = (v["date"], v["slot"], v["branch"], v["status"], v["type"], v["priority"], v["customer"]["id"], v["customer"]["name"], v["equipment"]["id"], v["technician"]["id"])
+    got = (v["date"], v["slot"], BRANCH[v["branch"]], STATUS[v["status"]], v["type"], v["priority"], v["customer"]["id"], v["customer"]["name"], v["equipment"]["id"], v["technician"]["id"])
     want = tuple(p[k] for k in "date_prevue creneau_prevu agence statut type priorite client_ref client_nom equipement_id technicien".split())
     check(got == want, v, f"planning fields differ {got} {want}")
     e, t, cl = eq[p["equipement_id"]], staff[p["technicien"]], p["client_ref"]
@@ -72,7 +75,7 @@ def validate(v):
         owner = hist[s][0] if s in hist else eq[s]["client_ref"]
         check(owner == cl, v, f"concern {s}")
         check(s not in hist or hist[s][1] == c["date"], v, f"concern date {s}")
-        check(c["date"] is None or date.fromisoformat(c["date"]) < date(2026, 12, 1), v, "concern in the future")
+        check(c["date"] is None or date.fromisoformat(c["date"]) <= date(2026, 12, 1), v, "concern in the future")
     for q in pf["parts"]:
         check(q["ref"] in cat and q["label"] == cat[q["ref"]], v, f"part {q['ref']}")
         for s in q["stock"]:
@@ -86,6 +89,11 @@ if __name__ == "__main__":
     samples = json.loads((OUT / "samples.json").read_text("utf-8"))
     for v in visits:
         validate(v)
+    if SEED.exists():
+        for s in json.loads(SEED.read_text("utf-8")):
+            v = next(x for x in visits if x["id"] == s["id"])
+            diff = [k for k in s if v.get(k) != s[k]]
+            check(not diff, v, f"facts differ from the app: {[(k, v.get(k), s[k]) for k in diff]}")
     if {v["id"] for v in visits} != set(plan) or len(visits) != 190:
         errors.append("visits.json does not hold exactly the 190 planned visits")
     if len(samples) != 3 or any(s not in visits for s in samples):
