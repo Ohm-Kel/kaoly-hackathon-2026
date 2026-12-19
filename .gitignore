@@ -14,3 +14,7 @@ node_modules/
 dist/
 .next/
 *.zip
+web/tests/fixtures/
+web/.local-db.json
+next-env.d.ts
+*.tsbuildinfo

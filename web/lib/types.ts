@@ -1,0 +1,75 @@
+/**
+ * Shared data contract between the intelligence layer (Semanu) and the app (Ernest).
+ * Do not change it without telling the other person.
+ */
+export type Branch = "Paris" | "Lyon";
+export type Plan = "Essentiel" | "Confort" | "Premium";
+export type VisitType = "depannage" | "revisite" | "preventive" | "controle_etancheite" | "installation" | "visite_devis";
+export type VisitStatus =
+  | "scheduled" | "needs_review" | "ready" | "in_progress" | "awaiting_part"
+  | "awaiting_report" | "report_submitted" | "completed" | "cancelled";
+
+/** Facts about a planned visit, straight from the company records. */
+export interface Visit {
+  id: string;
+  date: string; // YYYY-MM-DD
+  slot: string; // "08:00-10:00"
+  branch: Branch;
+  status: VisitStatus;
+  type: VisitType;
+  priority: "P1" | "P2" | "P3";
+  customer: { id: string; name: string; address: string | null };
+  equipment: { id: string; type: string; brand: string; model: string | null; location: string | null } | null;
+  technician: { id: string; name: string };
+  contract: { id: string; plan: Plan } | null;
+  problem: string | null;
+  expectedPart: string | null;
+  originId: string | null;
+  dispatchNote: string | null;
+}
+
+/** Intelligence added by the preflight. Every claim cites its source record ids. */
+export interface Preflight {
+  necessity: { status: "needed" | "to_check"; reason: string; evidence: string[] };
+  parts: { ref: string; label: string; reason: string; stock: { place: string; qty: number }[] }[];
+  concerns: { text: string; sourceId: string; date: string }[];
+}
+export interface HistoryItem { sourceId: string; date: string; result: string | null; note: string | null }
+export interface InterventionPacket extends Visit { history: HistoryItem[]; preflight: Preflight }
+
+export type Outcome = "repaired" | "part_needed" | "replace" | "not_finished" | "client_absent" | "unresolved";
+/** qty is a count, except refrigerant (FLUID-*), which is in kg and can be fractional. */
+export interface ReportPart { ref: string; qty: number; certain: boolean }
+export interface ReportFacts {
+  outcome: Outcome;
+  minutes: number | null;
+  parts: ReportPart[];
+  observations: string | null;
+  summary: string | null;
+}
+export interface Message { role: "assistant" | "technician"; text: string }
+export interface ConversationReply { reply: string; done: boolean; report: ReportFacts | null }
+
+export interface Report extends ReportFacts {
+  id: string; visitId: string; source: "voice" | "form"; transcript: Message[]; createdAt: string;
+}
+
+export type Level = "green" | "orange" | "red";
+export interface DraftLine { label: string; detail: string; amount: number }
+export interface Check { level: Level; text: string }
+export interface Draft {
+  id: string; visitId: string; reportId: string;
+  kind: "invoice" | "quote";
+  lines: DraftLine[];
+  totalHT: number | null; // null = a person must enter the price
+  checks: Check[];
+  level: Level;
+  status: "pending" | "approved" | "rejected";
+  decidedBy: string | null; decidedAt: string | null; createdAt: string;
+}
+export interface Approval {
+  id: string; targetId: string; target: "draft" | "recommendation";
+  decision: "approved" | "rejected"; role: string; note: string | null; createdAt: string;
+}
+export interface FollowUp { visitId: string; technicianId: string; customer: string; slotEnd: string }
+export interface ApiError { error: string }
