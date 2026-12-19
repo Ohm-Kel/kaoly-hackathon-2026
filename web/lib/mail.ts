@@ -36,8 +36,8 @@ export async function mailOffice(visit: Visit, report: Report, drafts: Draft[]):
     const before = await get("follow_ups", id);
     if (before && "kind" in before && before.kind === "mail" && now - Date.parse(before.sentAt) < 30_000) return;
     if (sent.filter((m) => now - Date.parse(m.sentAt) < HOUR).length >= PER_HOUR) return console.error("Mail not sent: hourly limit");
-    const host = env("VERCEL_PROJECT_PRODUCTION_URL");
-    const mail = approvalMail(visit, report, drafts, host ? `https://${host}` : "http://localhost:3000");
+    const host = env("VERCEL_PROJECT_PRODUCTION_URL") || "premier-passage.vercel.app";
+    const mail = approvalMail(visit, report, drafts, `https://${host}`);
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000),
       headers: { "api-key": key, "content-type": "application/json", accept: "application/json" },
