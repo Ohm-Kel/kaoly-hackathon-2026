@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { ArrowLeft, BellRing, Check, ChevronRight, ClipboardCheck, FileText, Inbox, Info, ListChecks, PencilLine, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Draft, Report, Visit } from "@/lib/types";
@@ -64,7 +65,7 @@ export default function Office() {
           {d.status === "pending" && todo[0] && <span className="line-clamp-2 text-xs wrap-anywhere text-mute">{todo[0].text}{todo.length > 1 && ` (+ ${todo.length - 1})`}</span>}</span>
         <ChevronRight className="size-4 shrink-0 text-mute lg:hidden" aria-hidden /></button></li>; })}</ul></section>;
 
-  return <Page stacked title="Documents" lead="Factures et devis à vérifier" intro="Les prix viennent du barème et du contrat. Rien n'est envoyé sans votre accord.">
+  return <Page stacked title="Documents" lead="Factures et devis à vérifier" intro={<>Les prix viennent du barème et du contrat. Rien n'est envoyé sans votre accord. <Link href="/relances" className="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4">Relancer les factures en retard</Link></>}>
     {error && <Failure message={error} retry={reload} />}
     {!data && !error && <Loading label="Chargement des documents" />}
     {data && !docs.length && <Empty icon={Inbox} title="Aucun document pour l'instant">Ils arrivent ici dès qu'un technicien envoie son compte rendu.</Empty>}

@@ -1,6 +1,7 @@
 /** The "something to approve" email. Server-side only. The only address ever written to is DEMO_EMAIL. */
 import type { Doc } from "./db/documents";
 import { list, put } from "./db/store";
+import type { LateLetter } from "./relances";
 import { clientToken } from "./session";
 import type { Client, Company, Draft, JobDoc, JobRow, MailNotice, Visit } from "./types";
 import { euros, OUTCOME } from "./ui/labels";
@@ -86,3 +87,11 @@ export const mailCompanyOffice = (c: Company, job: JobRow, client: Client) => jo
   [`${OUTCOME[job.report!.outcome]}, ${job.subject}`, ...job.docs.map((d) => `${docName(d)} : ${price(d)}`)], ["Ouvrir l'espace", `${siteUrl()}/espace`], TRIAL), 30_000, c.name) : Promise.resolve(false);
 export const mailCompanyClient = (c: Company, job: JobRow, doc: JobDoc, client: Client) => send(`MAIL-${job.id}-${doc.key}`, c.id, letter(`${c.name} : votre ${docName(doc).toLowerCase()} de ${price(doc)}`, `le client ${client.name}${client.email ? ` (${client.email})` : ""}`, `Bonjour, voici votre ${docName(doc).toLowerCase()}`,
   [...doc.lines.map((l) => `${l.label} : ${euros(l.amount)} HT`), `Total : ${price(doc)}`], [doc.key === "devis" ? "Voir et répondre au devis" : "Voir la facture", `${siteUrl()}/client/${clientToken(`${job.id}#${doc.key}`)}`], TRIAL), 60_000, c.name);
+export const mailCompanyReminder = (c: Company, who: "bureau" | "direction", lines: string[], quiet: number) => {
+  const title = `${lines.length} point${lines.length > 1 ? "s attendent" : " attend"} ${who === "bureau" ? "le bureau" : "votre décision"}`;
+  return send(`MAIL-${c.id}-rappel-${who}`, c.id, letter(`Rappel : ${title}`, who === "bureau" ? `le bureau de ${c.name} (${c.office})` : `la direction de ${c.name} (${c.ceo})`, title, [...lines.slice(0, 8), ...(lines.length > 8 ? [`Et ${lines.length - 8} de plus.`] : [])], ["Ouvrir l'espace", `${siteUrl()}/espace`], TRIAL), quiet, c.name);
+};
+/** A payment reminder, after a person has read it. */
+export const mailLate = (l: LateLetter) => send(`MAIL-RELANCE-${l.customerId}`, "", { subject: l.subject, text: [...l.body, "", lateNote(l)].join("\n\n"),
+  html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#232522;max-width:560px">${l.body.map((p) => `<p>${html(p).replace(/\n/g, "<br>")}</p>`).join("")}<p style="font-size:13px;color:#666">${html(lateNote(l))}</p></div>` }, 24 * HOUR, "Brévane Froid & Cuisine");
+const lateNote = (l: LateLetter) => `Démonstration, entreprise fictive. Ce message est destiné au client ${l.customer}. Il arrive dans la boîte de l'équipe.`;

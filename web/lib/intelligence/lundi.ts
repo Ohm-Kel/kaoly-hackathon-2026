@@ -14,11 +14,14 @@ interface Uninvoiced {
 }
 interface Overdue {
   count: number; totalTTC: number; blank: number;
-  top: { customerId: string; customer: string; totalTTC: number; invoices: string[]; count: number; oldestDue: string }[];
+  top: { customerId: string; customer: string; totalTTC: number; invoices: string[]; count: number; oldestDue: string; lines: [id: string, due: string, ttc: number][] }[];
 }
 const DATA = data as unknown as { uninvoiced: Uninvoiced[]; overdue: Record<Branch, Overdue> };
 const SETTLED = "2026-11-16"; // younger visits may simply be in the normal invoicing queue (Lyon median: 15 days)
 const SHOWN = 5;
+
+/** The twenty Paris customers who owe the most on late invoices with no reminder recorded. */
+export const lateCustomers = DATA.overdue.Paris.top;
 
 export interface Recommendation {
   id: string;
@@ -110,7 +113,7 @@ export async function getLundi() {
     amount: { value: paris.totalTTC, label: "TTC à encaisser, déjà facturé" },
     title: `${paris.count} factures en retard sans relance à Paris`,
     why: "L'échéance est passée et aucune relance n'est enregistrée.",
-    action: `Commencer par ces ${Math.min(SHOWN, paris.top.length)} clients, les plus gros montants.`,
+    action: `Relancer d'abord les ${paris.top.length} clients qui doivent le plus. Les lettres sont déjà écrites.`,
     evidence: paris.top.slice(0, SHOWN).map((c) => ({ sourceIds: c.invoices, text: `${c.customer} : ${c.totalTTC.toLocaleString("fr-FR", { style: "currency", currency: "EUR" })} TTC` })),
     caution: `C'est de la trésorerie, pas un gain. Lyon n'est pas compté : le champ relance y est vide sur ${DATA.overdue.Lyon?.blank ?? 0} factures en retard.`,
   });

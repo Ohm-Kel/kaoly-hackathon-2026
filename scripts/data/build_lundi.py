@@ -81,10 +81,11 @@ late = F[(F.date < TODAY) & (F.paid.isna() | (F.paid >= TODAY)) & (F.due < TODAY
 none = late[late.reminders.fillna(0).eq(0)]
 overdue = {}
 for branch, g in none.groupby("branch"):
-    by = g.groupby("client").agg(total=("ttc", "sum"), n=("id", "size"), oldest=("due", "min"), ids=("id", list)).sort_values("total", ascending=False)
+    by = g.groupby("client").agg(total=("ttc", "sum"), n=("id", "size"), oldest=("due", "min"), ids=("id", list), dues=("due", list), sums=("ttc", list)).sort_values("total", ascending=False)
     overdue[branch] = dict(count=len(g), totalTTC=round(float(g.ttc.sum()), 2), blank=int(g.reminders.isna().sum()), top=[
-        dict(customerId=c, customer=names.get(c, c), totalTTC=round(float(x.total), 2), invoices=x.ids[:5], count=int(x.n), oldestDue=x.oldest.strftime("%Y-%m-%d"))
-        for c, x in by.head(5).iterrows()])
+        dict(customerId=c, customer=names.get(c, c), totalTTC=round(float(x.total), 2), invoices=x.ids[:5], count=int(x.n), oldestDue=x.oldest.strftime("%Y-%m-%d"),
+             lines=sorted([i, d.strftime("%Y-%m-%d"), round(float(s), 2)] for i, d, s in zip(x.ids, x.dues, x.sums)))
+        for c, x in by.head(20).iterrows()])
 
 (OUT / "lundi.json").write_text(json.dumps(dict(uninvoiced=visits, overdue=overdue), ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 print("uninvoiced", len(visits), pd.Series([v["branch"] for v in visits]).value_counts().to_dict(), "left out", dropped)

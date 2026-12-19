@@ -8,8 +8,8 @@
 | **Team** | Premier Passage |
 | **Builders** | Ernest ([@ernestyaw](https://github.com/ernestyaw)) · Semanu ([@Ohm-Kel](https://github.com/Ohm-Kel)) |
 | **Live app** | **[premier-passage.vercel.app](https://premier-passage.vercel.app)** (one click to enter, no password, nothing to install) |
-| **Demo video** | Being recorded; the link goes here before submission |
-| **AI charts** | [How the product uses AI](#how-the-product-uses-ai) · [How we built it with AI](#how-we-built-it-with-ai) |
+| **Demo video** | **[premier-passage.vercel.app/demo](https://premier-passage.vercel.app/demo)** (recorded on the live app) |
+| **AI orchestration charts** | [How the product uses AI](#how-the-product-uses-ai) · [How we built it with AI](#how-we-built-it-with-ai) |
 
 ## The problem
 
@@ -30,7 +30,10 @@ A technician in a van will not fill in another form. So the product calls them.
 | Technician (*Technicien*) | [Technicien](https://premier-passage.vercel.app/technicien) | Gets a short briefing. If no report arrives by the end of the time slot, the AI calls and takes the report by voice |
 | Office (*Bureau*) | [Documents](https://premier-passage.vercel.app/bureau) | Gets an email, finds the invoice or quote already priced, then approves, corrects or refuses |
 | CEO (*Direction*) | [Lundi](https://premier-passage.vercel.app/lundi) | Five decisions for the week, with the evidence behind each one, and the signature on quotes above €20,000 |
+| Office and CEO | [Relances](https://premier-passage.vercel.app/relances) | One ready letter for each of the 20 Paris customers who owe the most on late invoices. A person reads it, then sends it |
+| Office and CEO | [Clients](https://premier-passage.vercel.app/clients) | Finds any of the 5,381 customers of Paris and Lyon in one search, adds a new one and plans the first visit |
 | Office and CEO | [Connexions](https://premier-passage.vercel.app/connexions) | Plugs in the company's other software: a file, or an API key |
+| Any other company | [Espace](https://premier-passage.vercel.app/compte?creer) | Opens its own account: private customers, technicians, prices, reports, invoices and API keys |
 
 Each person signs in and sees only their own screens. The server checks this on every request, not only the menu: a technician cannot read another technician's visits, an invoice or the CEO's page.
 
@@ -42,9 +45,8 @@ The app is in French because its users are. Use Chrome for the voice call; every
 2. **A part that is already there (Régulation).** Open [La Rital Centre 81](https://premier-passage.vercel.app/regulation?visite=PLAN-2026-0037). The visit is waiting for a delivery, but the Gennevilliers warehouse lists 5 of that part.
 3. **The AI calls (Technicien).** Open [Technicien](https://premier-passage.vercel.app/technicien), enter as **Dylan Deschamps** (Lyon) and set the simulated time to **15:35**. The screen rings because the report is missing. Press **Répondre**, then say or type: *"Oui c'est réparé, j'ai changé la pompe de vidange Inoxa 100, une heure dix."* Answer its questions and confirm the summary.
 4. **A person approves (Bureau).** Open [Documents](https://premier-passage.vercel.app/bureau). The invoice draft is there, with every line and check. If the part was not identified with certainty, approval stays blocked until someone in the office confirms it. After approval, press **Voir ce que reçoit le client** to see the customer's page. On a quote, the customer can accept or decline there.
-5. **The CEO's week (Direction).** Open [Lundi](https://premier-passage.vercel.app/lundi) and press **Préparer les 38 factures**. 38 forgotten repairs become 38 invoice drafts for the office to check.
+5. **The CEO's week (Direction).** Open [Lundi](https://premier-passage.vercel.app/lundi) and press **Préparer les 38 factures**. 38 forgotten repairs become 38 invoice drafts for the office to check. Then press **Lancer les relances** and **Relire les lettres**: the reminders for the biggest late invoices are already written.
 6. **Plug in another system (Bureau).** Open [Connexions](https://premier-passage.vercel.app/connexions). Download the example schedule and drop it in: the AI recognises the columns, you confirm, and 8 of its 20 visits are flagged. Then create an API key and press **Envoyer**.
-
 7. **Open your own company.** Press **Créer un compte entreprise** on the home page. Five steps take you from an empty account to an approved invoice: add a client, a technician and a visit, open the technician's link, tell the visit in your own words, approve. Please use invented names.
 
 To start again, press **Recommencer la démonstration** on the home page. Everyone shares the same demo, so this also clears other visitors' reports and Brévane API keys. Company accounts stay.
@@ -54,7 +56,8 @@ To start again, press **Recommencer la démonstration** on the home page. Everyo
 - **Invoices** are written from the technician's report, using Brévane's rate card and contract rules.
 - **Replacement quotes** are written when the technician says a machine must be replaced. Brévane has no price list for new machines, so the proposed price is the middle of its own past quotes for that type of machine, shown with the usual range. The office adjusts it. Above €20,000, the CEO signs.
 - **The customer** gets the document from the office, never from the technician, and only after approval: an email with a private link, where a quote can be accepted or declined in one click. In this demo, that email goes to our own inbox.
-- **Nobody is forgotten.** If the technician does not answer the automatic phone call, the AI calls again, three times by default, then emails the office. If a document is not approved, the office gets a reminder after 24 hours and the CEO after 48, every working morning until someone decides. The company sets these delays in Connexions.
+- **Nobody is forgotten.** If the technician does not answer the automatic phone call, the AI calls again, three times by default, then emails the office. If a document is not approved, the office gets a reminder after 24 hours and the CEO after 48, every working morning until someone decides. The company sets these delays in Connexions. Other companies get the same reminders, plus the visits whose report is late.
+- **Late payments** are followed up one customer at a time. The letter lists every late invoice with its due date, and asks for a payment date once the oldest is 30 days late. Its words are fixed and its figures come from the files. The same letter cannot leave twice.
 - **New clients** are added by hand in Clients, or sent by the company's own software through the API. A name that already exists in Paris or Lyon is flagged instead of creating a duplicate. Their first visit then follows the same path as any other: dispatcher, AI call, invoice, approval.
 - **Any other company** can open an account with a password. It gets a private workspace with its own clients, technicians, prices and API keys. Its technicians need no account: each visit has a private link where the AI fills the report from what they say. The company's own prices make the invoice, and the office approves it. Brévane can also sign in with a password: the demo one is shown on the [sign-in page](https://premier-passage.vercel.app/compte).
 - **The API** lets Brévane keep its tools. Another system can ask whether a visit is still needed, send a report and get the priced draft back, and collect approved documents for accounting. On the 95 planned return visits, the API gives the same answer as our planning check every time.
@@ -72,6 +75,7 @@ The language model listens and asks. It never sets a price, never invents a part
 ```mermaid
 flowchart TD
     DATA["Brévane files<br/>Paris and Lyon visits, parts, stock, contracts, invoices"] --> PRE
+    NEW["New client or visit<br/>typed in, or sent by API"] --> PRE
 
     subgraph BEFORE["Before the visit"]
         PRE["Fixed rules<br/>Still needed? Part in stock? Other open points?"]
@@ -91,8 +95,13 @@ flowchart TD
         PRICE["Fixed pricing rules<br/>Invoice: rate card and contract<br/>Quote: past quotes"]
         MAIL["Email to the office"]
         OFFICE(["Office approves, corrects or refuses"])
+        NUDGE["Reminders<br/>Office after 24 h, CEO after 48 h"]
+        CLIENT(["Customer opens a private page,<br/>accepts or declines a quote"])
         CALL <--> GUARD
         GUARD --> YES --> PRICE --> MAIL --> OFFICE
+        CALL -- "no answer: 3 calls, then email" --> MAIL
+        OFFICE -. "no decision" .-> NUDGE -.-> OFFICE
+        OFFICE --> CLIENT
     end
 
     CLOCK -- yes --> CALL
@@ -100,11 +109,20 @@ flowchart TD
     API["Other software<br/>API key or file"] <--> PRE
     OFFICE --> API
     DATA --> LUNDI["Lundi: 5 decisions for the week"] --> CEO(["CEO decides"])
+    CEO --> LATE["Letters for late invoices<br/>Fixed words, figures from the files"] --> READ(["A person reads and sends each one"])
+
+    subgraph OTHER["Any other company, in its own space"]
+        TELL["The technician tells the visit in their own words"]
+        FILL["GPT-4.1 fills the report"]
+        OWN["Fixed rules price it<br/>with that company's prices"]
+        OK(["Its office approves"])
+        TELL --> FILL --> OWN --> OK
+    end
 
     classDef ai fill:#EDE9FE,stroke:#7C3AED,color:#1E1B4B
     classDef person fill:#D1FAE5,stroke:#059669,color:#064E3B
-    class CALL,RANK ai
-    class DISP,YES,OFFICE,CEO person
+    class CALL,RANK,FILL ai
+    class DISP,YES,OFFICE,CEO,CLIENT,READ,OK person
 ```
 
 Purple is AI, green is a person, everything else is ordinary code.
@@ -175,9 +193,10 @@ The full record, including the figures we withdrew, is in [notes/ai-workflow-log
 - The app uses the company's export of 1 December 2026, with a simulated clock. Stock is a file, not a physical count.
 - Half of the return visits looking already done is unusually high, and may come from how the fictional data was generated. The app therefore asks for a phone call and cancels nothing by itself.
 - Brévane's demo accounts open in one click, so that judges can try every role. A company account has one password for the whole office, with no password reset yet.
-- For the other companies, the automatic phone call, the timed reminders and the dispatcher, Monday and parts screens are not open yet: they were built on Brévane's history.
+- For the other companies, the automatic phone call and the dispatcher, Monday and parts screens are not open yet: they were built on Brévane's history.
 - Sellsy, Sage and EBP are read from their exports, not live.
-- The invoice page is a copy, not a legal invoice: the official number and VAT stay in Brévane's accounting software. The warranty claims and payment reminders that we studied are not built.
+- The invoice page is a copy, not a legal invoice: the official number and VAT stay in Brévane's accounting software. The warranty claims that we studied are not built.
+- Payment letters cover the 20 Paris customers who owe the most, about €316k of the €670k. Lyon's file has no customer emails. Someone must check for an open dispute before sending.
 - Every email goes to the team's own inbox, and the real phone call only to the team's own number, behind a code, because this site is public. The phone call has rung and spoken on a real phone; we have not yet completed a whole report that way. Automatic calls, including repeats, need the technician's page to be open, because the demo clock is simulated. The call on screen works for everyone.
 
 ## Technical notes
