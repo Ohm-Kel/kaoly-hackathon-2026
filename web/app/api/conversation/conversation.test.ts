@@ -56,7 +56,10 @@ test("route validates requests before calling OpenAI and handles provider failur
   delete process.env.OPENAI_API_KEY;
   assert.equal((await ask({ visitId: "absent", messages })).status, 404);
   assert.equal((await ask({ visitId, messages: [{ role: "system", text: "test" }] })).status, 400);
-  assert.equal((await ask({ visitId, messages: [] })).status, 503);
+  const opening = await ask({ visitId, messages: [] }); // the first line never needs the model
+  assert.equal(opening.status, 200);
+  assert.equal((await opening.json()).done, false);
+  assert.equal((await ask({ visitId, messages })).status, 503);
   process.env.OPENAI_API_KEY = "unit-test";
   let content = JSON.stringify(turn);
   process.env.OPENAI_MODEL = "test-model";
@@ -120,7 +123,14 @@ test("opening question needs no report and cannot suggest an unmentioned referen
   const opening = { mentions: [], action: "question", reply: "Bonjour, tu as terminé ?", report: null };
   assert.deepEqual(validateTurn(opening, []), { reply: opening.reply, done: false, report: null });
   assert.throws(() => validateTurn({ ...opening, reply: "Tu as utilisé COMP-POL-107 ?" }, messages));
-  assert.throws(() => validateTurn({ ...opening, reply: "Terminé ? Combien de temps ?" }, messages));
+  const plain: Message[] = [{ role: "technician", text: "Le client était absent, je suis reparti" }];
+  assert.equal(validateTurn({ ...opening, reply: "Terminé ? Combien de temps ?" }, plain).reply, "Terminé ?");
+  // Seen with the real model: a false mention, an empty recap text and an added full stop.
+  const absent = { action: "recap", reply: "", mentions: [{ message: 0, ref: null }],
+    report: { outcome: "client_absent", minutes: null, parts: [], observations: null, summary: plain[0].text + "." } };
+  const review = validateTurn(absent, plain);
+  assert.match(review.reply, /Client absent/);
+  assert.equal(review.report?.summary, plain[0].text);
 });
 
 test("unidentified replacement survives clarification, recap and explicit confirmation", () => {

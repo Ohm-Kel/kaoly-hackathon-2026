@@ -16,14 +16,14 @@ const facts = z.strictObject({
   outcome: z.enum(["repaired", "part_needed", "replace", "not_finished", "client_absent", "unresolved"]),
   minutes: z.number().int().min(1).max(1440).nullable(),
   parts: z.array(z.strictObject({
-    ref: text.max(40), qty: z.number().min(0.1).max(50), certain: z.boolean(),
+    ref: z.string().trim().max(40), qty: z.number().min(0.1).max(50), certain: z.boolean(),
   })).max(20),
   observations: text.max(600).nullable(),
   summary: text.max(600),
 });
 const turn = z.strictObject({
   action: z.enum(["question", "recap", "confirmation"]),
-  reply: text.max(240),
+  reply: z.string().trim().max(4000), // may be empty for a recap: the server writes that text
   report: facts.nullable(),
   // Private extraction evidence, never sent to the pricing engine.
   mentions: z.array(z.strictObject({
@@ -80,6 +80,8 @@ function recap(report: ReportFacts) {
 
 const agrees = /^(?:oui|(?:oui[, ]+)?(?:exactement|correct|tout à fait|c['’]est (?:ça|correct|exact|bon)|je confirme))[.! ]*$/iu;
 
+const fitting = /rempla|chang|mont[ée]|install|\bpos[ée]|\bmis\b|pièce|neu(?:f|ve)|[A-Z]+-[A-Z0-9]+-\d+/iu;
+
 function clarification(statement: string) {
   const excerpt = statement.replace(/[?!]/g, "").slice(0, 80);
   return "« " + excerpt + " » — Tu as la référence exacte de la pièce ?";
@@ -88,9 +90,24 @@ function clarification(statement: string) {
 export function validateTurn(raw: unknown, messages: Message[]): ConversationReply {
   const parsed = turn.safeParse(raw);
   if (!parsed.success) return invalid();
-  const { action, reply, report, mentions } = parsed.data;
+  const { action, report } = parsed.data;
+  // Keep one question per turn, even when the model asks two.
+  const reply = action === "question" ? parsed.data.reply.replace(/\?[\s\S]*$/, "?")
+    : action === "confirmation" ? parsed.data.reply : "";
+  if (action !== "recap" && (!reply || reply.length > 240)) return invalid();
+  // A mention without a reference only counts if the technician's words can describe a fitted part.
+  const mentions = parsed.data.mentions.filter(m => m.ref || messages[m.message]?.role !== "technician" ||
+    fitting.test(messages[m.message].text));
   const statements = messages.filter(m => m.role === "technician").map(m => m.text);
   const quoted = (s: string) => statements.some(t => t.includes(s));
+  // The model may change the final full stop or a capital: take the technician's own characters back.
+  const exact = (s: string) => {
+    const wanted = s.replace(/[\s.!]+$/u, "");
+    const source = statements.find(t => t.toLowerCase().includes(wanted.toLowerCase()));
+    if (!wanted || !source) return s;
+    const start = source.toLowerCase().indexOf(wanted.toLowerCase());
+    return source.slice(start, start + wanted.length);
+  };
   const tokens = new Set(statements.join(" ").toUpperCase().split(/[^A-Z0-9-]+/));
   const refs = reply.toUpperCase().match(/\b[A-Z0-9]+-[A-Z0-9]+-\d+\b/g) ?? [];
   const pending = new Set<number>();
@@ -114,10 +131,13 @@ export function validateTurn(raw: unknown, messages: Message[]): ConversationRep
     if (asked.has(index) || (fitted.test(m.text) && !accounted)) pending.add(index);
   });
   if (report) {
+    report.summary = exact(report.summary);
+    if (report.observations) report.observations = exact(report.observations);
+    if (report.observations === report.summary) report.observations = null;
     if (agrees.test(report.summary) || !quoted(report.summary) || (report.observations && !quoted(report.observations))) return invalid();
     report.parts = report.parts.filter(({ ref, qty, certain }) => {
       if (!supported(ref) || !certain) {
-        const source = messages.findIndex(m => m.role === "technician" &&
+        const source = !ref ? -1 : messages.findIndex(m => m.role === "technician" &&
           m.text.toUpperCase().split(/[^A-Z0-9-]+/).includes(ref));
         if (source >= 0) pending.add(source);
         else if (!pending.size) return invalid();
@@ -187,19 +207,21 @@ const responseBody = z.object({
 });
 
 export async function converse(visit: InterventionPacket, messages: Message[]): Promise<ConversationReply> {
+  // The opening line never depends on the model: the call starts at once.
+  if (!messages.length) return { reply: "Bonjour, c'est l'assistant de Brévane. Ta visite est terminée ?", done: false, report: null };
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new ConversationError(503, "Assistant non configuré.");
   const { id, branch, status, type, problem } = visit;
   const intervention = { id, branch, status, type, problem, equipment: visit.equipment, brief: buildBrief(visit) };
   const signal = AbortSignal.timeout(20000);
-  try {
+  const attempt = async () => {
     const response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       cache: "no-store",
       signal,
       body: JSON.stringify({
-        model: process.env.OPENAI_MODEL?.trim() || "gpt-4.1-mini",
+        model: process.env.OPENAI_MODEL?.trim() || "gpt-4.1",
         store: false,
         instructions,
         input: JSON.stringify({ intervention, messages: messages.map((m, numero) => ({ numero, ...m })) }),
@@ -213,13 +235,24 @@ export async function converse(visit: InterventionPacket, messages: Message[]): 
     if (!body.success) return invalid();
     const answers = body.data.output.filter(item => item.type === "message");
     if (answers.length !== 1) return invalid();
-    return validateTurn(JSON.parse(answers[0].content[0].text), messages);
+    try {
+      return validateTurn(JSON.parse(answers[0].content[0].text), messages);
+    } catch (error) {
+      if (error instanceof SyntaxError) return invalid();
+      throw error;
+    }
+  };
+  try {
+    // An unusable answer gets one more try, within the same time limit.
+    return await attempt().catch(error => {
+      if (error instanceof ConversationError && error.status === 502) return attempt();
+      throw error;
+    });
   } catch (error) {
     if (error instanceof ConversationError) throw error;
     if (signal.aborted || (error instanceof Error && error.name === "TimeoutError")) {
       throw new ConversationError(504, "Délai dépassé. Réessaie.");
     }
-    if (error instanceof SyntaxError) return invalid();
     throw new ConversationError(503, "Assistant indisponible. Réessaie plus tard.");
   }
 }

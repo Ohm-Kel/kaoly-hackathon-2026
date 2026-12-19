@@ -10,7 +10,7 @@ Elles lisent les données via `getIntervention` et ne modifient rien.
 
 ## Serveur
 
-Configurer `OPENAI_API_KEY` pour la conversation. `OPENAI_MODEL` est facultatif (par défaut `gpt-4.1-mini`, avec sortie JSON structurée). Sur Vercel, la lecture partagée nécessite `SUPABASE_URL` et `SUPABASE_SECRET_KEY`. Garder ces variables côté serveur.
+Configurer `OPENAI_API_KEY` pour la conversation. `OPENAI_MODEL` est facultatif (par défaut `gpt-4.1`, avec sortie JSON structurée). Sur Vercel, la lecture partagée nécessite `SUPABASE_URL` et `SUPABASE_SECRET_KEY`. Garder ces variables côté serveur.
 
 Les erreurs renvoient `{ error: string }` en français. Codes HTTP 400 pour une demande invalide, 404 pour une visite inconnue, 502 pour une réponse inexploitable, 503 pour un service indisponible et 504 pour un délai dépassé.
 

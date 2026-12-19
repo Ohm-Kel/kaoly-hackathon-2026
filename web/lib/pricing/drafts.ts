@@ -24,7 +24,10 @@ export function buildDrafts(visit: Visit, report: Report): Draft[] {
   }
   const unsure = report.parts.filter((p) => !p.certain && PARTS[p.ref]);
   for (const p of unsure) add("orange", `Référence à confirmer : ${PARTS[p.ref][0]} (${p.ref})`);
-  if (report.parts.length && !unknown.length && !unsure.length) add("green", "Pièces trouvées au catalogue");
+  // Set by the voice conversation when the technician names a part without its exact reference.
+  const unidentified = report.summary?.startsWith("Référence incertaine") ?? false;
+  if (unidentified) add("orange", "Pièce citée sans référence exacte : elle n'est pas facturée, à identifier avant validation");
+  if (report.parts.length && !unknown.length && !unsure.length && !unidentified) add("green", "Pièces trouvées au catalogue");
   if (visit.expectedPart && report.outcome === "repaired" && !report.parts.some((p) => p.ref === visit.expectedPart))
     add("orange", `La pièce prévue (${PARTS[visit.expectedPart]?.[0] ?? visit.expectedPart}) n'est pas dans le compte rendu`);
   // Maintenance, leak checks and installations have no parts line: never let a fitted part go unbilled in silence.
