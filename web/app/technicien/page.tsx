@@ -1,30 +1,70 @@
 "use client";
+import { ArrowLeft, Check, ChevronRight, Clock, FileText, MapPin, Mic, Package, PencilLine, Phone, PhoneCall, PhoneIncoming, Refrigerator, ShieldCheck, TriangleAlert, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { FollowUp, Visit } from "@/lib/types";
+import type { Draft, FollowUp, Report, Visit } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
-import { day, STATUS, TYPE } from "@/lib/ui/labels";
+import { AutoCallSwitch, justEnded, useAutoCall } from "@/lib/ui/AutoCall";
+import { CallScreen } from "@/lib/ui/CallScreen";
+import { Badge, Button, cardClass, cn, Dot, Empty, Failure, Field, IconTile, inputClass, Loading, Notice, statusText, statusTone, type Tone } from "@/lib/ui/kit";
+import { day, TYPE } from "@/lib/ui/labels";
+import { Mark } from "@/lib/ui/Nav";
+import { PhoneScreen } from "@/lib/ui/PhoneScreen";
 import { ReportForm } from "@/lib/ui/ReportForm";
+import { Sphere } from "@/lib/ui/Sphere";
+import { Waves } from "@/lib/ui/VoiceOrb";
+import { ring, unlockVoice } from "@/lib/ui/voice";
 
 export default function Technician() {
   const { data, error, reload } = useApi<{ snapshotDate: string; visits: Visit[] }>("/api/visits");
+  const catalogue = useApi<{ parts: { ref: string; label: string }[] }>("/api/catalogue").data?.parts ?? [];
   const [tech, setTech] = useState("");
   const [time, setTime] = useState("08:00"); // demonstration clock, always shown as such
   const [open, setOpen] = useState<string | null>(null);
-  const [reporting, setReporting] = useState(false);
+  const [mode, setMode] = useState<"call" | "form" | "phone" | null>(null);
+  const [started, setStarted] = useState<Report | null>(null); // what the call already collected, if they switch to the form
+  const reporting = mode !== null;
+  const [calm, setCalm] = useState(false);
+  const [autoCode, setAutoCode] = useAutoCall();
+  const [auto, setAuto] = useState(false); // this phone call was started by the assistant, not by a button
   const [ringing, setRinging] = useState<FollowUp | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
   const today = data?.snapshotDate ?? "";
   const mine = (data?.visits ?? []).filter((v) => v.technician.id === tech && v.date === today).sort((a, b) => a.slot.localeCompare(b.slot));
   const techs = [...new Map((data?.visits ?? []).filter((v) => v.date === today).map((v) => [v.technician.id, `${v.technician.name} (${v.branch})`]))].sort((a, b) => a[1].localeCompare(b[1]));
   const visit = mine.find((v) => v.id === open);
 
   useEffect(() => {
-    if (!tech || !today || reporting || ringing) return;
+    if (!tech || !today || reporting || ringing || calm) return;
     let live = true;
     call<{ followUps: FollowUp[] }>(`/api/follow-ups?now=${today}T${time}&technician=${tech}`)
-      .then((r) => live && r.followUps[0] && setRinging(r.followUps[0]), (e) => live && setNotice(e.message));
+      .then((r) => {
+        const next = r.followUps[0];
+        if (!live || !next) return;
+        if (autoCode && justEnded(next.slotEnd, `${today}T${time}`)) { setAuto(true); setOpen(next.visitId); setMode("phone"); setNotice(null); setSent(false); }
+        else setRinging(next);
+      }, (e) => live && setNotice(e.message));
     return () => { live = false; };
-  }, [tech, today, time, reporting, ringing, data]);
+  }, [tech, today, time, reporting, ringing, calm, data, autoCode]);
+  useEffect(() => { // after a report, leave twenty seconds to read the confirmation before the next call
+    if (!calm) return;
+    const t = setTimeout(() => setCalm(false), 20000);
+    return () => clearTimeout(t);
+  }, [calm]);
+
+  useEffect(() => (ringing ? ring() : undefined), [ringing]);
+  const [brief, setBrief] = useState<string[] | null>(null);
+  const [briefError, setBriefError] = useState<string | null>(null);
+  const [briefTry, setBriefTry] = useState(0);
+  const opened = visit?.id;
+  useEffect(() => {
+    setBrief(null); setBriefError(null);
+    if (!opened) return;
+    let live = true;
+    // The first two lines repeat the card above: keep the notes, the likely parts and the points to check.
+    call<{ brief: string }>("/api/brief", { visitId: opened }).then((r) => { const rest = r.brief.split("\n").slice(2); if (live && rest.length) setBrief(rest); }, (e) => live && setBriefError((e as Error).message));
+    return () => { live = false; };
+  }, [opened, briefTry]);
 
   async function later() {
     if (!ringing) return;
@@ -35,37 +75,76 @@ export default function Technician() {
     catch (e) { setNotice((e as Error).message); }
     setRinging(null);
   }
-  const start = (id: string) => { setOpen(id); setReporting(true); setRinging(null); setNotice(null); };
+  const phone = useApi<{ available: boolean }>("/api/calls").data?.available;
+  const ringPhone = (id: string) => { setAuto(false); setOpen(id); setMode("phone"); setRinging(null); setNotice(null); setSent(false); };
+  const start = (id: string) => { unlockVoice(); setStarted(null); setOpen(id); setMode("call"); setRinging(null); setNotice(null); setSent(false); };
+  function finished({ report }: { report: Report; drafts: Draft[] }) {
+    const paused = report.outcome === "not_finished";
+    setMode(null); setOpen(null); setCalm(true); setSent(true); reload();
+    setNotice(paused ? "C'est noté, l'intervention continue." : "Compte rendu envoyé au bureau. Bonne route !");
+    if (paused) call("/api/follow-ups", { visitId: report.visitId, until: `${today}T${time < "23:00" ? String(Number(time.slice(0, 2)) + 1).padStart(2, "0") + time.slice(2) : "23:59"}` }).catch((e) => setNotice(e.message));
+  }
 
-  if (ringing) return <div className="ring" role="alertdialog" aria-labelledby="ring-title"><div className="in">
-    <div className="pulse" aria-hidden><svg width="40" height="40" viewBox="0 0 24 24" fill="#fff"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11 11 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg></div>
-    <div><h1 id="ring-title">Compte rendu manquant</h1><p>{ringing.customer}<br />Créneau terminé à {ringing.slotEnd.slice(11)}</p></div>
-    <button className="btn main big" onClick={() => start(ringing.visitId)}>Répondre</button>
-    <button className="btn big" onClick={later}>Pas maintenant, rappeler dans 30 min</button>
-  </div></div>;
+  if (ringing) return <div className="halo fixed inset-0 z-30 overflow-y-auto" role="alertdialog" aria-modal="true" aria-labelledby="ring-title" aria-describedby="ring-client ring-why">
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col items-center px-6 pt-8 pb-8 text-center">
+      <Mark /><p className="mt-2 font-semibold tracking-[-0.015em]">Appel de Premier Passage</p>
+      <span className="mt-6 grid size-13 place-items-center rounded-2xl bg-accent-soft text-accent-ink" aria-hidden><PhoneCall className="size-6" strokeWidth={1.75} /></span>
+      <h1 id="ring-title" className="mt-4 text-[1.875rem] leading-[1.1] font-semibold tracking-[-0.04em]">Compte rendu<br />de l'intervention</h1>
+      <p id="ring-client" className="mt-3 text-lg font-semibold">{ringing.customer}</p>
+      <p id="ring-why" className="mt-0.5 text-mute">Le créneau s'est terminé à {ringing.slotEnd.slice(11)}. Il manque ton compte rendu. <span className="whitespace-nowrap">{ringing.visitId}</span></p>
+      <div className="relative my-auto size-44 shrink-0 max-[700px]:my-6 [@media(max-height:760px)]:size-32" aria-hidden><Waves /><Sphere name="appel" eager className="size-full" /></div>
+      <div className="relative mt-6 grid w-full gap-3"><Button autoFocus variant="go" size="touch" className="min-h-16 rounded-full! text-lg" onClick={() => start(ringing.visitId)}><Phone className="size-5" aria-hidden />Répondre</Button>
+        {phone && <Button size="touch" onClick={() => ringPhone(ringing.visitId)}><PhoneIncoming className="size-5" aria-hidden />Recevoir l'appel au téléphone</Button>}
+        <Button size="touch" onClick={later}>Pas maintenant, rappeler dans 30 min</Button></div>
+    </div></div>;
 
-  return <main className="page narrow stack">
-    {error && <div className="err" role="alert">{error}</div>}
+  return <main id="contenu" className="mx-auto grid w-full max-w-lg gap-5 px-4 pt-5 text-base lg:pt-8">
+    {error && <Failure message={error} retry={reload} />}
     {!visit && <>
-      <h1>Mon travail</h1>
-      <label className="field"><span>Technicien</span><select value={tech} onChange={(e) => { setTech(e.target.value); setNotice(null); }}><option value="">Choisir un nom</option>{techs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-      {tech && <label className="field"><span>Heure simulée pour la démonstration</span><input type="time" value={time} onChange={(e) => e.target.value && setTime(e.target.value)} /><span className="small mute">{today && day(today)}. À la fin d'un créneau sans compte rendu, l'écran sonne.</span></label>}
-      {notice && <div className="card teal" role="status">{notice}</div>}
-      {mine.map((v) => <button className="card item" key={v.id} onClick={() => { setOpen(v.id); setReporting(false); setNotice(null); }}>
-        <div className="row between"><b>{v.slot.replace("-", " à ")}</b><span className={`tag ${v.status === "completed" || v.status === "report_submitted" ? "green" : ""}`}>{STATUS[v.status]}</span></div>
-        <div>{v.customer.name}</div><div className="mute">{v.equipment?.type ?? "Appareil à préciser"}</div></button>)}
+      <header className="relative flex min-h-36 items-end"><div><p className="flex items-center gap-3 text-accent-ink"><span className="h-0.5 w-8 rounded-full bg-accent" aria-hidden />Technicien</p><h1 className="mt-2 text-[2.75rem] leading-[1.02] font-semibold tracking-[-0.045em]">Mon<br />travail<Dot /></h1></div><Sphere name="froid" eager className="absolute! top-0 right-2 w-36" /></header>
+      {notice && (sent ? <div role="status" className={cn(cardClass, "flex animate-enter items-center gap-4 p-4")}><span className="grid size-11 shrink-0 place-items-center rounded-full bg-good-soft text-good-ink"><Check className="size-6" aria-hidden /></span><p className="text-lg font-semibold">{notice}</p></div>
+        : <Notice tone="neutral" role="status" icon={Clock}>{notice}</Notice>)}
+      {!data && !error && <Loading label="Chargement des visites" rows={3} />}
+      {data && <div className={cn(cardClass, "grid gap-4 p-4")}>
+        <Field label="Technicien"><select className={cn(inputClass, "min-h-12 sm:text-base!")} value={tech} onChange={(e) => { setTech(e.target.value); setNotice(null); setSent(false); }}><option value="">Choisir un nom</option>{techs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></Field>
+        {tech && <Field label="Heure simulée pour la démonstration" hint={<><span className="inline-block first-letter:uppercase">{today && day(today)}</span>. À la fin d'un créneau sans compte rendu, l'écran sonne.</>}><input className={cn(inputClass, "min-h-12 sm:text-base!")} type="time" value={time} onChange={(e) => { if (e.target.value) { setTime(e.target.value); setCalm(false); } }} /></Field>}</div>}
+      {tech && phone && <AutoCallSwitch code={autoCode} onChange={setAutoCode} />}
+      {data && !tech && <Empty icon={Wrench} title="Choisis ton nom">Tes visites du jour s'affichent ici.</Empty>}
+      {mine.length > 0 && <section className="grid gap-3"><h2 className="mt-2 text-xl font-semibold tracking-[-0.025em]">{mine.length > 1 ? `${mine.length} visites aujourd'hui` : "1 visite aujourd'hui"}</h2>{mine.map((v) => <button type="button" className={cn(cardClass, "flex items-center gap-3 p-5 text-left transition hover:border-accent/40 hover:shadow-lift")} key={v.id} onClick={() => { setOpen(v.id); setMode(null); setNotice(null); setSent(false); }}>
+        <span className="grid min-w-0 flex-1 gap-1"><span className="flex flex-wrap items-center justify-between gap-2"><b className="font-semibold tabular-nums">{v.slot.replace("-", " à ")}</b><Badge tone={statusTone(v.status)}>{statusText(v.status)}</Badge></span>
+          <span className="text-lg leading-snug font-medium">{v.customer.name}</span><span className="text-mute">{v.equipment?.type ?? "Appareil à préciser"}</span></span><ChevronRight className="size-5 shrink-0 text-mute" aria-hidden /></button>)}</section>}
     </>}
     {visit && <>
-      <button className="btn" style={{ justifySelf: "start" }} onClick={() => { setOpen(null); setReporting(false); }}>Retour</button>
-      <div><h1>{visit.customer.name}</h1><p className="mute">{visit.customer.address}</p></div>
-      {!reporting ? <><div className="card stack">
-        <div><b>{visit.slot.replace("-", " à ")}</b> · {TYPE[visit.type]}</div>
-        {visit.equipment && <div><b>Appareil</b><br />{visit.equipment.type}, {visit.equipment.brand} {visit.equipment.model}{visit.equipment.location && `, ${visit.equipment.location}`}</div>}
-        {visit.problem && <div><b>Problème signalé</b><br />{visit.problem}</div>}
-        {visit.expectedPart && <div><b>Pièce à emporter</b><br />{visit.expectedPart}</div>}
-        <div><b>Contrat</b><br />{visit.contract ? visit.contract.plan : "Aucun"}</div></div>
-        {visit.status !== "completed" && visit.status !== "cancelled" && <button className="btn main big" onClick={() => setReporting(true)}>J'ai fini</button>}</>
-      : <ReportForm visit={visit} onDone={({ report }) => { setReporting(false); setOpen(null); reload(); setNotice(report.outcome === "not_finished" ? "C'est noté, l'intervention continue." : "Compte rendu envoyé au bureau. Bonne route !"); if (report.outcome === "not_finished") call("/api/follow-ups", { visitId: visit.id, until: `${today}T${time < "23:00" ? String(Number(time.slice(0, 2)) + 1).padStart(2, "0") + time.slice(2) : "23:59"}` }).catch((e) => setNotice(e.message)); }} />}
+      <div><Button variant="ghost" size="touch" className="-ml-3 px-3" onClick={() => { setOpen(null); setMode(null); }}><ArrowLeft className="size-5" aria-hidden />Retour</Button>
+        {reporting ? <><h1 className="text-xl leading-tight font-semibold tracking-[-0.025em]">{visit.customer.name}</h1><p className="mt-0.5 text-mute">{visit.slot.replace("-", " à ")} · {TYPE[visit.type]}</p></>
+          : <div className="relative mt-1 flex min-h-32 items-end pr-32"><h1 className="text-[2rem] leading-[1.05] font-semibold tracking-[-0.04em] wrap-anywhere">{visit.customer.name}</h1><Sphere name="froid" eager className="absolute! -top-8 right-2 w-32" /></div>}</div>
+      {!reporting ? <><div className="divide-y divide-line">
+        <Item icon={Clock} title="Créneau">{visit.slot.replace("-", " à ")} · {TYPE[visit.type]}</Item>
+        {visit.customer.address && <Item icon={MapPin} title="Adresse">{visit.customer.address}</Item>}
+        <Item icon={Refrigerator} title="Appareil">{visit.equipment ? <>{visit.equipment.type}, {visit.equipment.brand} {visit.equipment.model}{visit.equipment.location && `, ${visit.equipment.location}`}</> : "À identifier sur place"}</Item>
+        {visit.problem && <Item icon={TriangleAlert} tone="warn" title="Problème signalé">« {visit.problem} »</Item>}
+        {visit.expectedPart && <Item icon={Package} title="Pièce à emporter">{catalogue.find((p) => p.ref === visit.expectedPart)?.label} <span className="text-sm text-mute">{visit.expectedPart}</span></Item>}
+        <Item icon={ShieldCheck} title="Contrat">{visit.contract ? visit.contract.plan : "Aucun"}</Item>
+        <Item icon={FileText} title="Intervention">{visit.id}</Item></div>
+        {briefError && <Failure message={`Les conseils avant la visite ne sont pas disponibles. ${briefError}`} retry={() => setBriefTry(briefTry + 1)} />}
+        {brief && <section className="glass grid gap-1 rounded-3xl px-5 py-4"><h2 className="text-xl font-semibold tracking-[-0.025em]">Avant d'y aller</h2><div className="divide-y divide-line">{brief.map((line, i) => <BriefLine key={i} line={line} />)}</div></section>}
+        {visit.status !== "completed" && visit.status !== "cancelled" && <><Button variant="primary" size="touch" className="z-10 min-h-16 rounded-full! text-lg max-lg:sticky max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))]" onClick={() => start(visit.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button><div className="-mt-2 grid gap-2.5">
+          <Button size="touch" onClick={() => { setStarted(null); setMode("form"); }}><PencilLine className="size-5" aria-hidden />Remplir à la main</Button>
+          {phone && <Button variant="ghost" size="touch" onClick={() => ringPhone(visit.id)}><PhoneIncoming className="size-5" aria-hidden />Recevoir l'appel au téléphone</Button>}</div></>}</>
+      : mode === "phone" ? <PhoneScreen key={visit.id} visit={visit} autoCode={auto ? autoCode : null} onScreen={() => start(visit.id)} onDone={() => { setMode(null); setOpen(null); setCalm(true); setSent(true); reload(); setNotice("Compte rendu envoyé au bureau. Bonne route !"); }} />
+      : mode === "call" ? <CallScreen visit={visit} onDone={finished} onForm={(facts, transcript) => {
+          setStarted(facts && { ...facts, id: "", visitId: visit.id, source: "voice", transcript, createdAt: "" }); setMode("form"); }} />
+      : <ReportForm visit={visit} initial={started} onDone={finished} />}
     </>}
   </main>;
+}
+
+function Item({ icon, title, children, tone }: { icon: LucideIcon; title?: string; children: React.ReactNode; tone?: Tone }) {
+  return <div className="flex gap-4 py-3"><IconTile icon={icon} tone={tone} /><div className="min-w-0 self-center wrap-anywhere">{title && <p className="text-sm text-mute">{title}</p>}<p>{children}</p></div></div>;
+}
+/** The briefing service writes "Titre — texte" on each line: show the title apart, keep the words unchanged. */
+function BriefLine({ line }: { line: string }) {
+  const at = line.indexOf(" — "), title = at > 0 && at < 60 ? line.slice(0, at) : undefined, text = title ? line.slice(at + 3) : line;
+  const [icon, tone]: [LucideIcon, Tone] = title?.startsWith("Note") ? [Wrench, "brand"] : title?.startsWith("Pièce") ? [Package, "brand"] : [TriangleAlert, "warn"];
+  return <Item icon={icon} title={title} tone={tone}>{text}</Item>;
 }

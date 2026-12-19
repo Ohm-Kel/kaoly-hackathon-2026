@@ -73,3 +73,12 @@ export interface Approval {
 }
 export interface FollowUp { visitId: string; technicianId: string; customer: string; slotEnd: string }
 export interface ApiError { error: string }
+/** A real phone call asking for a missing report. Kept with the follow-ups. */
+export interface PhoneCall {
+  id: string; visitId: string; kind: "call"; startedAt: string;
+  state: "calling" | "talking" | "done" | "unanswered" | "failed" | "incomplete";
+  messages: Message[]; turns: number; silences: number;
+  ready?: string; // an answer that took too long for the operator and is fetched a moment later
+}
+/** Remembers that the office was told by email, to keep the number of messages low. */
+export interface MailNotice { id: string; visitId: string; kind: "mail"; sentAt: string }

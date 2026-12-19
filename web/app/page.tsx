@@ -1,12 +1,8 @@
-import Link from "next/link";
-const ROLES = [
-  ["/regulation", "Planning", "Les visites prévues, avant le départ des techniciens."],
-  ["/technicien", "Technicien", "Le travail du jour et le compte rendu, sur téléphone."],
-  ["/bureau", "Bureau", "Les factures et devis à vérifier, puis à valider."],
-  ["/lundi", "Lundi", "Ce que la direction doit décider."],
-];
+import { Orbit } from "@/lib/ui/Orbit";
+import { ResetDemo } from "@/lib/ui/ResetDemo";
 export default function Home() {
-  return <main className="page"><h1>Avant la visite, un trajet utile.<br />Après la visite, un travail payé.</h1>
-    <p className="mute">Données de Brévane Froid &amp; Cuisine, exportées le 1er décembre 2026. Choisissez un poste, sans inscription.</p>
-    <div className="roles">{ROLES.map(([href, name, text]) => <Link className="card role" key={href} href={href}><b>{name}</b><span className="mute">{text}</span></Link>)}</div></main>;
+  return <main id="contenu" className="mx-auto grid max-w-[100rem] gap-10 px-4 pt-4 sm:px-6 lg:gap-2 lg:px-10 lg:pt-0">
+    <Orbit><h1 className="text-[2.75rem] leading-none font-semibold tracking-[-0.045em] sm:text-6xl">Premier Passage</h1>
+      <p className="mx-auto mt-4 max-w-xs text-[1.0625rem] leading-snug sm:max-w-none xl:text-xl">Avant la visite, un trajet utile. Après la visite, un travail payé.</p></Orbit>
+    <div className="grid justify-items-center lg:justify-items-start"><ResetDemo /></div></main>;
 }

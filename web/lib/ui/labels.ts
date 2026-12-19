@@ -5,3 +5,6 @@ export const OUTCOME: Record<Outcome, string> = { repaired: "Réparé", part_nee
 export const PRIORITY = { P1: "Urgent", P2: "Gênant", P3: "Normal" } as const;
 export const euros = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 export const day = (d: string) => new Date(`${d}T12:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+/** Written at the start of the summary when a part was named without its exact reference. */
+export const UNSURE = "Référence incertaine, à vérifier au bureau — ";
+export const CHECKED = "Pièces vérifiées par le bureau — ";

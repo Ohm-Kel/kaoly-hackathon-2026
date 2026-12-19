@@ -1,5 +1,6 @@
 /** Turns a technician report into drafts for a person to approve. Nothing is ever sent from here. */
 import type { Check, Draft, Level, Report, Visit } from "../types";
+import { UNSURE } from "../ui/labels";
 import { PARTS, priceVisit } from "./engine";
 
 const worst = (checks: Check[]): Level =>
@@ -23,8 +24,11 @@ export function buildDrafts(visit: Visit, report: Report): Draft[] {
     else add("green", "Durée sur place renseignée");
   }
   const unsure = report.parts.filter((p) => !p.certain && PARTS[p.ref]);
-  for (const p of unsure) add("orange", `Référence à confirmer : ${PARTS[p.ref][0]} (${p.ref})`);
-  if (report.parts.length && !unknown.length && !unsure.length) add("green", "Pièces trouvées au catalogue");
+  for (const p of unsure) add("red", `Référence à confirmer : ${PARTS[p.ref][0]} (${p.ref})`);
+  // Set by the voice conversation when the technician names a part without its exact reference.
+  const unidentified = report.summary?.startsWith(UNSURE) ?? false;
+  if (unidentified) add("red", "Pièce citée sans référence exacte : elle n'est pas encore facturée. Corrigez le compte rendu pour la confirmer");
+  if (report.parts.length && !unknown.length && !unsure.length && !unidentified) add("green", "Pièces trouvées au catalogue");
   if (visit.expectedPart && report.outcome === "repaired" && !report.parts.some((p) => p.ref === visit.expectedPart))
     add("orange", `La pièce prévue (${PARTS[visit.expectedPart]?.[0] ?? visit.expectedPart}) n'est pas dans le compte rendu`);
   // Maintenance, leak checks and installations have no parts line: never let a fitted part go unbilled in silence.

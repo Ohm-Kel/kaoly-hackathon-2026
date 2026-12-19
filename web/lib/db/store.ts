@@ -1,14 +1,14 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Approval, Draft, Report, VisitStatus } from "../types";
+import type { Approval, Draft, MailNotice, PhoneCall, Report, VisitStatus } from "../types";
 
 export interface Tables {
   visit_states: { id: string; visitId: string; status: VisitStatus };
   reports: Report;
   drafts: Draft;
   approvals: Approval;
-  follow_ups: { id: string; visitId: string; snoozedUntil: string };
+  follow_ups: { id: string; visitId: string; snoozedUntil: string } | PhoneCall | MailNotice; // a postponed reminder, a phone call or an email
 }
 type Name = keyof Tables;
 export class StoreError extends Error {}
@@ -46,4 +46,52 @@ export async function put<N extends Name>(table: N, row: Tables[N]): Promise<voi
   const visit_id = "visitId" in row ? row.visitId : null;
   const { error } = await client.from(table).upsert({ id: row.id, visit_id, data: row, updated_at: new Date().toISOString() });
   if (error) throw new StoreError(`Enregistrement impossible : ${error.message}`);
+}
+
+/** Empties the five tables of this app. The company data is read-only and lives elsewhere. */
+export async function clearAll(): Promise<void> {
+  if (!client) { local(); return writeFileSync(FILE, "{}"); }
+  const names: Name[] = ["approvals", "drafts", "reports", "follow_ups", "visit_states"];
+  for (const name of names) {
+    const { error } = await client.from(name).delete().not("id", "is", null);
+    if (error) throw new StoreError(`Remise à zéro impossible : ${error.message}`);
+  }
+}
+
+/**
+ * Replaces a draft only if it is still the one that was read. An office approval that landed in between wins,
+ * so a late report can never undo it. Without a previous draft, only a first one is accepted.
+ */
+export async function replaceDraft(before: Draft | null, next: Draft): Promise<boolean> {
+  if (!client) {
+    const db = local(), now = db.drafts?.[next.id];
+    if (before ? now?.createdAt !== before.createdAt || now.status !== before.status : now) return false;
+    (db.drafts ??= {})[next.id] = next;
+    writeFileSync(FILE, JSON.stringify(db, null, 1));
+    return true;
+  }
+  const updated_at = new Date().toISOString();
+  const { data, error } = before
+    ? await client.from("drafts").update({ data: next, updated_at }).eq("id", before.id).eq("data->>status", before.status).eq("data->>createdAt", before.createdAt).select("id")
+    : await client.from("drafts").upsert({ id: next.id, visit_id: next.visitId, data: next, updated_at }, { onConflict: "id", ignoreDuplicates: true }).select("id");
+  if (error) throw new StoreError(`Enregistrement impossible : ${error.message}`);
+  return data.length === 1;
+}
+
+/**
+ * Saves a decision only if this exact draft is still waiting. Two people deciding at the same instant:
+ * the database accepts one and the other gets false.
+ */
+export async function decideDraft(before: Draft, after: Draft): Promise<boolean> {
+  if (!client) {
+    const db = local(), now = db.drafts?.[before.id];
+    if (now?.status !== "pending" || now.createdAt !== before.createdAt) return false;
+    db.drafts![before.id] = after;
+    writeFileSync(FILE, JSON.stringify(db, null, 1));
+    return true;
+  }
+  const { data, error } = await client.from("drafts").update({ data: after, updated_at: new Date().toISOString() })
+    .eq("id", before.id).eq("data->>status", "pending").eq("data->>createdAt", before.createdAt).select("id");
+  if (error) throw new StoreError(`Enregistrement impossible : ${error.message}`);
+  return data.length === 1;
 }

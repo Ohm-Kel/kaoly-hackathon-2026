@@ -13,13 +13,13 @@ export const GET = (req: Request) => handle(async () => {
   const technician = q.get("technician");
   const [visits, reports, snoozes] = await Promise.all([getVisits(), list("reports"), list("follow_ups")]);
   const reported = new Set(reports.filter((r) => r.outcome !== "not_finished").map((r) => r.visitId));
-  const until = new Map(snoozes.map((s) => [s.visitId, s.snoozedUntil]));
+  const until = new Map(snoozes.flatMap((s): [string, string][] => "snoozedUntil" in s ? [[s.visitId, s.snoozedUntil]] : []));
   const followUps: FollowUp[] = visits
     .filter((v) => ["scheduled", "ready", "in_progress", "awaiting_report"].includes(v.status))
     .filter((v) => !technician || v.technician.id === technician)
     .map((v) => ({ visitId: v.id, technicianId: v.technician.id, customer: v.customer.name, slotEnd: `${v.date}T${v.slot.split("-")[1]}` }))
     .filter((f) => f.slotEnd <= now && !reported.has(f.visitId) && (until.get(f.visitId) ?? "") <= now)
-    .sort((a, b) => a.slotEnd.localeCompare(b.slotEnd));
+    .sort((a, b) => b.slotEnd.localeCompare(a.slotEnd)); // the visit that just ended first, while it is fresh
   return Response.json({ now, followUps });
 });
 

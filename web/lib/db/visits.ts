@@ -14,3 +14,5 @@ export async function getVisit(id: string): Promise<Visit | null> {
   return v ? { ...v, status: (await get("visit_states", id))?.status ?? v.status } : null;
 }
 export const setStatus = (id: string, status: VisitStatus) => put("visit_states", { id, visitId: id, status });
+/** The status written in the company planning, before anyone decided anything here. */
+export const plannedStatus = (id: string) => VISITS.find((v) => v.id === id)?.status ?? null;

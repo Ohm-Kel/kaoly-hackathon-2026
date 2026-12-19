@@ -1,0 +1,339 @@
+[
+ {
+  "id": "PLAN-2026-0008",
+  "date": "2026-12-01",
+  "slot": "08:00-10:00",
+  "branch": "Paris",
+  "status": "scheduled",
+  "type": "revisite",
+  "priority": "P1",
+  "customer": {
+   "id": "CLI-10644",
+   "name": "Pizzeria Fratelli Paris-15e",
+   "address": "96 rue de la République, 75015 Paris 15e"
+  },
+  "equipment": {
+   "id": "EQ-110282",
+   "type": "Chambre froide positive",
+   "brand": "Kalda",
+   "model": "KAL-CF330",
+   "location": "cave"
+  },
+  "technician": {
+   "id": "E059",
+   "name": "Stéphane Paris"
+  },
+  "contract": {
+   "id": "CT-IDF-0155",
+   "plan": "Confort"
+  },
+  "problem": "la CF positive est a 12° depuis ce matin !!",
+  "expectedPart": "COMP-KAL-114",
+  "originId": "INT-IDF-2026-18134",
+  "dispatchNote": "Pièce COMP-KAL-114 reçue, retour planifié avec client (origine INT-IDF-2026-18134).",
+  "history": [
+   {
+    "sourceId": "INT-IDF-2026-18135",
+    "date": "2026-11-26",
+    "result": "resolu",
+    "note": "Constat : ne refroidit plus. compresseur hermétique HS, remplacé (COMP-KAL-114). Essais OK."
+   },
+   {
+    "sourceId": "INT-IDF-2026-18134",
+    "date": "2026-11-25",
+    "result": "piece_a_commander",
+    "note": "compresseur hermétique HS, réf COMP-KAL-114 pas dans le véhicule. Pièce à commander, revisite à planifier."
+   },
+   {
+    "sourceId": "INT-IDF-2026-16702",
+    "date": "2026-10-26",
+    "result": "resolu",
+    "note": "[Autre machine : Vitrine réfrigérée EQ-110264] Visite préventive 3 équipements. Nettoyage condenseurs, contrôle T°, serrage bornes. RAS."
+   },
+   {
+    "sourceId": "INT-IDF-2026-08263",
+    "date": "2026-06-11",
+    "result": "resolu",
+    "note": "[Autre machine : Vitrine réfrigérée EQ-110264] Dégivrage manuel + réglage régulateur, fonctionne. Surveiller."
+   },
+   {
+    "sourceId": "INT-IDF-2026-05165",
+    "date": "2026-04-21",
+    "result": "resolu",
+    "note": "[Autre machine : Vitrine réfrigérée EQ-110264] Maintenance préventive contrat. 3 équipements vus. RAS"
+   },
+   {
+    "sourceId": "INT-IDF-2026-02563",
+    "date": "2026-03-02",
+    "result": "resolu",
+    "note": "Contrôle étanchéité réglementaire fait, détecteur électronique, pas de fuite détectée. Registre mis à jour."
+   },
+   {
+    "sourceId": "INT-IDF-2025-08377",
+    "date": "2025-06-16",
+    "result": "resolu",
+    "note": "Contrôle étanchéité réglementaire fait, détecteur électronique, pas de fuite détectée. Registre mis à jour."
+   },
+   {
+    "sourceId": "INT-IDF-2025-02637",
+    "date": "2025-03-05",
+    "result": "resolu",
+    "note": "régulateur électronique / carte de commande remplacé réf REGUL-KAL-100, remise en route, contrôle OK"
+   }
+  ],
+  "preflight": {
+   "necessity": {
+    "status": "to_check",
+    "reason": "La pièce COMP-KAL-114 semble déjà remplacée le 26/11/2026 (INT-IDF-2026-18135, intervention notée résolue). Cette intervention est déjà facturée (FA2026-013806). À vérifier avec le client avant le départ.",
+    "evidence": [
+     "INT-IDF-2026-18134",
+     "INT-IDF-2026-18135",
+     "FA2026-013806"
+    ]
+   },
+   "parts": [
+    {
+     "ref": "COMP-KAL-114",
+     "label": "Compresseur hermétique Kalda 114",
+     "reason": "Pièce demandée par le technicien le 25/11/2026 (INT-IDF-2026-18134). Le planning la note reçue : à confirmer au magasin.",
+     "stock": [
+      {
+       "place": "Véhicule E099 Sébastien Fournier (Vénissieux)",
+       "qty": 1
+      }
+     ]
+    }
+   ],
+   "concerns": []
+  }
+ },
+ {
+  "id": "PLAN-2026-0037",
+  "date": "2026-12-03",
+  "slot": "10:00-12:00",
+  "branch": "Paris",
+  "status": "awaiting_part",
+  "type": "revisite",
+  "priority": "P2",
+  "customer": {
+   "id": "CLI-13970",
+   "name": "La Rital Centre 81",
+   "address": "38 avenue Parmentier, 92000 Nanterre"
+  },
+  "equipment": {
+   "id": "EQ-150733",
+   "type": "Chambre froide négative",
+   "brand": "Polarys",
+   "model": "POL-CF578",
+   "location": "comptoir"
+  },
+  "technician": {
+   "id": "E067",
+   "name": "Émilie Leroy"
+  },
+  "contract": null,
+  "problem": "le ventilateur de la CF neg grince",
+  "expectedPart": "VEVAP-POL-100",
+  "originId": "INT-IDF-2026-17852",
+  "dispatchNote": "En attente livraison pièce VEVAP-POL-100 (retour suite à INT-IDF-2026-17852).",
+  "history": [
+   {
+    "sourceId": "INT-IDF-2026-17852",
+    "date": "2026-11-25",
+    "result": "piece_a_commander",
+    "note": "ventilateur évaporateur ec HS, réf VEVAP-POL-100 pas dans le véhicule. Pièce à commander, revisite à planifier."
+   },
+   {
+    "sourceId": "INT-IDF-2026-17851",
+    "date": "2026-11-23",
+    "result": "client_absent",
+    "note": "Pas trouvé la cause. Repasser avec le manifold."
+   },
+   {
+    "sourceId": "INT-IDF-2026-17850",
+    "date": "2026-11-19",
+    "result": "piece_a_commander",
+    "note": "pas la piece (VEVAP-POL-100) dans le kit, a commander. bruit anormal"
+   },
+   {
+    "sourceId": "INT-IDF-2026-11382",
+    "date": "2026-07-28",
+    "result": "resolu",
+    "note": "Contrôle d'étanchéité : micro-fuite sur raccord flare, resserré, recontrôle OK. Ajout 0,3 kg."
+   },
+   {
+    "sourceId": "INT-IDF-2026-06722",
+    "date": "2026-05-19",
+    "result": "resolu",
+    "note": "[Autre machine : Chambre froide négative EQ-150724] Prev. 2 eqpts. Condens. nettoyés, joints ok, T° conformes. joint CF à prévoir"
+   },
+   {
+    "sourceId": "INT-IDF-2026-06590",
+    "date": "2026-05-15",
+    "result": "resolu",
+    "note": "[Autre machine : Chambre froide négative EQ-150724] Contrôle d'étanchéité : micro-fuite sur raccord flare, resserré, recontrôle OK. Ajout 0,3 kg."
+   },
+   {
+    "sourceId": "INT-IDF-2026-02081",
+    "date": "2026-02-19",
+    "result": "resolu",
+    "note": "[Autre machine : Chambre froide négative EQ-150724] Problème d'utilisation (porte mal fermée / surcharge). Explications au client."
+   },
+   {
+    "sourceId": "INT-IDF-2025-06680",
+    "date": "2025-05-20",
+    "result": "resolu",
+    "note": "CTRL etanch. OK. Fiche d'intervention fluide remplie."
+   }
+  ],
+  "preflight": {
+   "necessity": {
+    "status": "needed",
+    "evidence": [
+     "INT-IDF-2026-17852"
+    ],
+    "reason": "Pièce VEVAP-POL-100 demandée le 25/11/2026 ; aucun remplacement retrouvé depuis."
+   },
+   "parts": [
+    {
+     "ref": "VEVAP-POL-100",
+     "label": "Ventilateur évaporateur EC Polarys 100",
+     "reason": "Pièce demandée par le technicien le 25/11/2026 (INT-IDF-2026-17852). Le planning la note encore en attente de livraison.",
+     "stock": [
+      {
+       "place": "Magasin Gennevilliers",
+       "qty": 5
+      },
+      {
+       "place": "Véhicule E066 Samir Michel (Gennevilliers)",
+       "qty": 1
+      },
+      {
+       "place": "Véhicule E092 Lucas Maillard (Vénissieux)",
+       "qty": 1
+      }
+     ]
+    }
+   ],
+   "concerns": [
+    {
+     "text": "Joint de chambre froide à prévoir : noté en visite préventive, aucune suite retrouvée. Machine à confirmer sur place.",
+     "sourceId": "INT-IDF-2026-06722",
+     "date": "2026-05-19"
+    }
+   ]
+  }
+ },
+ {
+  "id": "PLAN-2026-0055",
+  "date": "2026-12-02",
+  "slot": "13:30-15:30",
+  "branch": "Lyon",
+  "status": "scheduled",
+  "type": "revisite",
+  "priority": "P3",
+  "customer": {
+   "id": "411LY0946",
+   "name": "Self Lycée Jean Moulin Sud 12",
+   "address": "162 rue Nationale, 69009 Lyon 9e"
+  },
+  "equipment": {
+   "id": "EQ-258996",
+   "type": "Chambre froide négative",
+   "brand": "Polarys",
+   "model": "POL-CF800",
+   "location": "laboratoire"
+  },
+  "technician": {
+   "id": "E092",
+   "name": "Lucas Maillard"
+  },
+  "contract": {
+   "id": "CT-LY-1247",
+   "plan": "Essentiel"
+  },
+  "problem": "la CF neg ne démarre plus",
+  "expectedPart": "REGUL-POL-100",
+  "originId": "LY26-5479",
+  "dispatchNote": "Pièce REGUL-POL-100 reçue, retour planifié avec client (origine LY26-5479).",
+  "history": [
+   {
+    "sourceId": "LY26-5479",
+    "date": "2026-11-24",
+    "result": "piece_a_commander",
+    "note": "pas la piece (REGUL-POL-100) dans le kit, a commander. ne démarre plus"
+   },
+   {
+    "sourceId": "LY26-5478",
+    "date": "2026-11-23",
+    "result": "client_absent",
+    "note": "Client absent au 2e passage, rien fait."
+   },
+   {
+    "sourceId": "LY26-5584",
+    "date": "2026-11-23",
+    "result": "resolu",
+    "note": "[Autre machine : Chambre froide négative EQ-258959] CTRL etanch. OK. Fiche d'interve"
+   },
+   {
+    "sourceId": "LY26-4803",
+    "date": "2026-09-30",
+    "result": "resolu",
+    "note": "[Machine à confirmer : la CF neg laboratoire] RÉARMEMENT SÉCURITÉ HP, CONDENSEUR ENCRASSÉ NETTOYÉ. OK."
+   },
+   {
+    "sourceId": "LY26-4207",
+    "date": "2026-08-24",
+    "result": "resolu",
+    "note": "CTRL etanch. OK. Fiche d'interventio"
+   },
+   {
+    "sourceId": "LY26-0936",
+    "date": "2026-03-11",
+    "result": "resolu",
+    "note": "[Autre machine : Cellule de refroidissement EQ-258948] Maintenance préventive contrat. 8 équipements vus. ventilo condenseur bruyant à surveiller"
+   },
+   {
+    "sourceId": "LY25-1746",
+    "date": "2025-04-29",
+    "result": "resolu",
+    "note": "ne demarre plus : resserrage connexi"
+   },
+   {
+    "sourceId": "LY25-1567",
+    "date": "2025-04-18",
+    "result": "resolu",
+    "note": "CTRL ETANCH. OK. FICHE D'INTERVENTION FLUIDE REMPLIE."
+   }
+  ],
+  "preflight": {
+   "necessity": {
+    "status": "needed",
+    "evidence": [
+     "LY26-5479"
+    ],
+    "reason": "Pièce REGUL-POL-100 demandée le 24/11/2026 ; aucun remplacement retrouvé depuis."
+   },
+   "parts": [
+    {
+     "ref": "REGUL-POL-100",
+     "label": "Régulateur électronique / carte de commande Polarys 100",
+     "reason": "Pièce demandée par le technicien le 24/11/2026 (LY26-5479). Le planning la note reçue : à confirmer au magasin.",
+     "stock": [
+      {
+       "place": "Magasin Gennevilliers",
+       "qty": 3
+      }
+     ]
+    }
+   ],
+   "concerns": [
+    {
+     "text": "Ventilateur de condenseur bruyant : noté en visite préventive, aucune suite retrouvée. Machine à confirmer sur place.",
+     "sourceId": "LY26-0936",
+     "date": "2026-03-11"
+    }
+   ]
+  }
+ }
+]
