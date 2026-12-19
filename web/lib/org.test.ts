@@ -5,7 +5,7 @@ import { lateCustomers } from "./intelligence/lundi";
 import { alreadyDone, priceJob, waitingIn } from "./org";
 import { lateLetters } from "./relances";
 import { mayOpen } from "./roles";
-import { clientToken, deviceCookie, knowsBrevane, readClientToken, readReportToken, reportToken, seal, sessionOf } from "./session";
+import { clientToken, codeOpens, deviceCookie, knowsBrevane, readClientToken, readReportToken, reportToken, seal, sessionOf, technicianCode } from "./session";
 import type { Job, JobReport, JobRow } from "./types";
 const report = (more: Partial<JobReport> = {}): JobReport => ({ outcome: "repaired", minutes: 70, items: [], unlisted: null, text: null, createdAt: "", ...more });
 test("a company's invoice follows its own prices", () => {
@@ -51,4 +51,9 @@ test("Brévane's posts only open on a device that gave the password, and a new p
   assert.equal(sessionOf(ask(`pp-session=${seal({ role: "entreprise", company: "ORG-a" })}`))?.company, "ORG-a");
   for (const bad of ["pp-brevane=", "pp-brevane=9999999999999.x", device.replace(/=(\d)/, "=9$1"), deviceCookie(true)]) assert.equal(knowsBrevane(ask(bad)), false);
   process.env.BREVANE_PASSWORD = "autre"; assert.equal(knowsBrevane(ask(device)), false); delete process.env.BREVANE_PASSWORD;
+});
+test("a technician's code: five digits, any in the demonstration, only their own when strict", () => {
+  const own = technicianCode("E101"); assert.match(own, /^\d{5}$/); assert.equal(technicianCode("E101"), own); assert.notEqual(technicianCode("E102"), own);
+  assert.ok(codeOpens("E101", "00000")); for (const bad of ["", "1234", "123456", "abcde"]) assert.equal(codeOpens("E101", bad), false);
+  process.env.TECHNICIAN_CODES = "strict"; assert.ok(codeOpens("E101", own)); assert.equal(codeOpens("E102", own), false); delete process.env.TECHNICIAN_CODES;
 });
