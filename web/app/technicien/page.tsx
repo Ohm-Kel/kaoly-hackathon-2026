@@ -3,6 +3,7 @@ import { ArrowLeft, Check, ChevronRight, Clock, MapPin, Mic, Package, PencilLine
 import { useEffect, useState } from "react";
 import type { Draft, FollowUp, Report, Visit } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
+import { AutoCallSwitch, justEnded, useAutoCall } from "@/lib/ui/AutoCall";
 import { CallScreen } from "@/lib/ui/CallScreen";
 import { Badge, Button, cardClass, cn, Empty, Failure, Field, IconTile, inputClass, Loading, Notice, statusText, statusTone, type Tone } from "@/lib/ui/kit";
 import { day, TYPE } from "@/lib/ui/labels";
@@ -21,6 +22,8 @@ export default function Technician() {
   const [started, setStarted] = useState<Report | null>(null); // what the call already collected, if they switch to the form
   const reporting = mode !== null;
   const [calm, setCalm] = useState(false);
+  const [autoCode, setAutoCode] = useAutoCall();
+  const [auto, setAuto] = useState(false); // this phone call was started by the assistant, not by a button
   const [ringing, setRinging] = useState<FollowUp | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -33,9 +36,14 @@ export default function Technician() {
     if (!tech || !today || reporting || ringing || calm) return;
     let live = true;
     call<{ followUps: FollowUp[] }>(`/api/follow-ups?now=${today}T${time}&technician=${tech}`)
-      .then((r) => live && r.followUps[0] && setRinging(r.followUps[0]), (e) => live && setNotice(e.message));
+      .then((r) => {
+        const next = r.followUps[0];
+        if (!live || !next) return;
+        if (autoCode && justEnded(next.slotEnd, `${today}T${time}`)) { setAuto(true); setOpen(next.visitId); setMode("phone"); setNotice(null); setSent(false); }
+        else setRinging(next);
+      }, (e) => live && setNotice(e.message));
     return () => { live = false; };
-  }, [tech, today, time, reporting, ringing, calm, data]);
+  }, [tech, today, time, reporting, ringing, calm, data, autoCode]);
   useEffect(() => { // after a report, leave twenty seconds to read the confirmation before the next call
     if (!calm) return;
     const t = setTimeout(() => setCalm(false), 20000);
@@ -64,7 +72,7 @@ export default function Technician() {
     setRinging(null);
   }
   const phone = useApi<{ available: boolean }>("/api/calls").data?.available;
-  const ringPhone = (id: string) => { setOpen(id); setMode("phone"); setRinging(null); setNotice(null); setSent(false); };
+  const ringPhone = (id: string) => { setAuto(false); setOpen(id); setMode("phone"); setRinging(null); setNotice(null); setSent(false); };
   const start = (id: string) => { unlockVoice(); setStarted(null); setOpen(id); setMode("call"); setRinging(null); setNotice(null); setSent(false); };
   function finished({ report }: { report: Report; drafts: Draft[] }) {
     const paused = report.outcome === "not_finished";
@@ -95,6 +103,7 @@ export default function Technician() {
       {data && <div className={cn(cardClass, "grid gap-4 p-4")}>
         <Field label="Technicien"><select className={cn(inputClass, "min-h-12 sm:text-base!")} value={tech} onChange={(e) => { setTech(e.target.value); setNotice(null); setSent(false); }}><option value="">Choisir un nom</option>{techs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></Field>
         {tech && <Field label="Heure simulée pour la démonstration" hint={<><span className="inline-block first-letter:uppercase">{today && day(today)}</span>. À la fin d'un créneau sans compte rendu, l'écran sonne.</>}><input className={cn(inputClass, "min-h-12 sm:text-base!")} type="time" value={time} onChange={(e) => { if (e.target.value) { setTime(e.target.value); setCalm(false); } }} /></Field>}</div>}
+      {tech && phone && <AutoCallSwitch code={autoCode} onChange={setAutoCode} />}
       {data && !tech && <Empty icon={Wrench} title="Choisis ton nom">Tes visites du jour s'affichent ici.</Empty>}
       {mine.length > 0 && <section className="grid gap-3"><h2 className="font-semibold">{mine.length > 1 ? `${mine.length} visites aujourd'hui` : "1 visite aujourd'hui"}</h2>{mine.map((v) => <button type="button" className={cn(cardClass, "flex items-center gap-3 p-4 text-left transition hover:border-primary/40 hover:shadow-lift")} key={v.id} onClick={() => { setOpen(v.id); setMode(null); setNotice(null); setSent(false); }}>
         <span className="grid min-w-0 flex-1 gap-1"><span className="flex flex-wrap items-center justify-between gap-2"><b className="font-semibold tabular-nums">{v.slot.replace("-", " à ")}</b><Badge tone={statusTone(v.status)}>{statusText(v.status)}</Badge></span>
@@ -114,7 +123,7 @@ export default function Technician() {
         {visit.status !== "completed" && visit.status !== "cancelled" && <div className="sticky bottom-0 -mx-4 grid gap-2 border-t border-line bg-canvas p-4"><Button variant="primary" size="touch" className="min-h-16 text-lg" onClick={() => start(visit.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button>
           <Button size="touch" onClick={() => { setStarted(null); setMode("form"); }}><PencilLine className="size-5" aria-hidden />Remplir à la main</Button>
           {phone && <Button variant="ghost" size="touch" onClick={() => ringPhone(visit.id)}><PhoneIncoming className="size-5" aria-hidden />Recevoir l'appel au téléphone</Button>}</div>}</>
-      : mode === "phone" ? <PhoneScreen visit={visit} onScreen={() => start(visit.id)} onDone={() => { setMode(null); setOpen(null); setCalm(true); setSent(true); reload(); setNotice("Compte rendu envoyé au bureau. Bonne route !"); }} />
+      : mode === "phone" ? <PhoneScreen key={visit.id} visit={visit} autoCode={auto ? autoCode : null} onScreen={() => start(visit.id)} onDone={() => { setMode(null); setOpen(null); setCalm(true); setSent(true); reload(); setNotice("Compte rendu envoyé au bureau. Bonne route !"); }} />
       : mode === "call" ? <CallScreen visit={visit} onDone={finished} onForm={(facts, transcript) => {
           setStarted(facts && { ...facts, id: "", visitId: visit.id, source: "voice", transcript, createdAt: "" }); setMode("form"); }} />
       : <ReportForm visit={visit} initial={started} onDone={finished} />}

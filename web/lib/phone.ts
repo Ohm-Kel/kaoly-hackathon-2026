@@ -14,12 +14,21 @@ export const codeMatches = (given: string, code: string) => same(given.trim(), c
 /** The public address Twilio calls back. On Vercel it never comes from the request. */
 export const origin = (req: Request) => env("VERCEL_PROJECT_PRODUCTION_URL") ? `https://${env("VERCEL_PROJECT_PRODUCTION_URL")}` : new URL(req.url).origin;
 
-/** Checks that a webhook really comes from Twilio, and returns its form fields. */
+/** A secret only the operator receives, inside the address we give it. Never sent to a browser. */
+const callKey = (id: string, token: string) => createHmac("sha256", token).update(`call:${id}`).digest("hex");
+const address = (base: string, route: "voice" | "status", id: string, more = "") =>
+  `${base}/api/calls/${route}?call=${encodeURIComponent(id)}&key=${callKey(id, phoneConfig()!.token)}${more}`;
+
+/**
+ * Checks that a webhook really comes from Twilio, and returns its form fields. Trial accounts go through a
+ * Twilio proxy that signs its own address instead of ours, so the secret key in our address is also accepted.
+ */
 export async function fromTwilio(req: Request): Promise<Record<string, string> | null> {
   const config = phoneConfig();
   if (!config) return null;
   const fields = Object.fromEntries([...(await req.formData())].map(([k, v]) => [k, String(v)]));
-  const { pathname, search } = new URL(req.url);
+  const { pathname, search, searchParams } = new URL(req.url);
+  if (same(searchParams.get("key") ?? "", callKey(searchParams.get("call") ?? "", config.token))) return fields;
   const signed = origin(req) + pathname + search + Object.keys(fields).sort().map((k) => k + fields[k]).join("");
   return same(req.headers.get("x-twilio-signature") ?? "", createHmac("sha1", config.token).update(signed).digest("base64")) ? fields : null;
 }
@@ -37,15 +46,18 @@ const say = (text: string) => `<Say language="fr-FR" voice="Polly.Lea-Neural">${
 const reply = (body: string) => new Response(`<?xml version="1.0" encoding="UTF-8"?><Response>${body}</Response>`, { headers: { "content-type": "text/xml; charset=utf-8" } });
 export const hangUp = (text: string) => reply(`${say(text)}<Hangup/>`);
 /** Speaks, then listens. Silence also comes back to us, so the call never hangs without an answer. */
-export const listenAfter = (text: string, id: string) => reply(
-  `<Gather input="speech" language="fr-FR" speechTimeout="auto" timeout="7" actionOnEmptyResult="true" method="POST" action="/api/calls/voice?call=${encodeURIComponent(id)}">${say(text)}</Gather>`);
+export const listenAfter = (text: string, id: string, base: string) => reply(
+  `<Gather input="speech" language="fr-FR" speechTimeout="auto" timeout="7" actionOnEmptyResult="true" method="POST" action="${xml(address(base, "voice", id))}">${say(text)}</Gather>`);
+
+/** Keeps the caller on the line while a slow answer is being prepared. */
+export const oneMoment = (id: string, base: string, text: string) =>
+  reply(`${text ? say(text) : '<Pause length="1"/>'}<Redirect method="POST">${xml(address(base, "voice", id, "&wait=1"))}</Redirect>`);
+export const resume = (body: string) => new Response(body, { headers: { "content-type": "text/xml; charset=utf-8" } });
 
 export async function dial(call: PhoneCall, base: string): Promise<string | null> {
   const { sid, token, from, to } = phoneConfig()!;
-  const form = new URLSearchParams({
-    To: to, From: from, Url: `${base}/api/calls/voice?call=${call.id}`, Method: "POST", Timeout: "25", TimeLimit: "420",
-    StatusCallback: `${base}/api/calls/status?call=${call.id}`, StatusCallbackMethod: "POST",
-  });
+  // Trial accounts refuse any other option (Method, Timeout, TimeLimit) with "code 0".
+  const form = new URLSearchParams({ To: to, From: from, Url: address(base, "voice", call.id), StatusCallback: address(base, "status", call.id) });
   const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
     method: "POST", body: form, signal: AbortSignal.timeout(12000), cache: "no-store",
     headers: { authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}` },

@@ -10,8 +10,8 @@ const STATE: Record<PhoneCall["state"], string> = {
   unanswered: "Pas de réponse", failed: "L'appel n'a pas pu partir", incomplete: "Appel terminé sans compte rendu",
 };
 /** Starts a real call and shows the conversation as it happens. */
-export function PhoneScreen({ visit, onDone, onScreen }: { visit: Visit; onDone: () => void; onScreen: () => void }) {
-  const [code, setCode] = useState("");
+export function PhoneScreen({ visit, autoCode = null, onDone, onScreen }: { visit: Visit; autoCode?: string | null; onDone: () => void; onScreen: () => void }) {
+  const [code, setCode] = useState(autoCode ?? "");
   const [id, setId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -22,6 +22,9 @@ export function PhoneScreen({ visit, onDone, onScreen }: { visit: Visit; onDone:
   const end = useRef<HTMLLIElement>(null);
   useEffect(() => { if (ended) setOver(true); }, [ended]);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [call?.messages.length]);
+  const dialled = useRef(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (autoCode && !dialled.current) { dialled.current = true; start(); } }, []);
   async function start() {
     setBusy(true); setError(null); setOver(false);
     try { setId((await api<{ call: PhoneCall }>("/api/calls", { visitId: visit.id, code })).call.id); }
@@ -30,11 +33,11 @@ export function PhoneScreen({ visit, onDone, onScreen }: { visit: Visit; onDone:
   const state = call?.state ?? "calling";
   const Icon = state === "calling" ? Phone : state === "talking" ? InCall : state === "done" ? Check : PhoneOff;
   return <div className="grid gap-5">
-    {(!id || (ended && call.state !== "done")) && <form className={cn(cardClass, "grid gap-4 p-4")} onSubmit={(e) => { e.preventDefault(); start(); }}>
+    {((!id && !(autoCode && busy)) || (ended && call.state !== "done")) && <form className={cn(cardClass, "grid gap-4 p-4")} onSubmit={(e) => { e.preventDefault(); start(); }}>
       <p>L'assistant appelle le téléphone de démonstration de l'équipe. Aucun numéro du fichier Brévane n'est appelé.</p>
       <Field label="Code de l'équipe"><input className={cn(inputClass, "min-h-12 sm:text-base!")} inputMode="numeric" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
       <Button type="submit" variant="primary" size="touch" busy={busy} disabled={!code.trim()}>{busy ? "Numérotation…" : id ? "Rappeler" : "Appeler"}</Button></form>}
-    {id && <div className="flex items-center gap-4 halo rounded-3xl border border-line p-5 shadow-card" role="status">
+    {(id || (autoCode && busy)) && <div className="flex items-center gap-4 halo rounded-3xl border border-line p-5 shadow-card" role="status">
       <span className="relative grid size-12 shrink-0 place-items-center" aria-hidden>{!ended && <Waves />}
         <span className={cn("relative grid size-12 place-items-center rounded-full", state === "done" ? "bg-good-ink text-white" : ended ? "bg-warn-soft text-warn-ink" : "orb text-white")}><Icon className="size-5" /></span></span>
       <b className="text-lg font-semibold">{STATE[state]}</b></div>}
