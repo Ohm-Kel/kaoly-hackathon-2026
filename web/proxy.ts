@@ -9,7 +9,7 @@ export function proxy(req: NextRequest) {
   const session = unseal(req.cookies.get(COOKIE)?.value);
   if (session && mayOpen(session.role, pathname)) return NextResponse.next();
   if (api) return NextResponse.json({ error: session ? "Votre poste n'a pas accès à cette information" : "Connectez-vous d'abord" }, { status: session ? 403 : 401 });
-  const to = new URL("/connexion", req.url);
+  const to = new URL(pathname.startsWith("/espace") ? "/compte" : "/connexion", req.url);
   to.searchParams.set("suite", pathname + search);
   return NextResponse.redirect(to);
 }

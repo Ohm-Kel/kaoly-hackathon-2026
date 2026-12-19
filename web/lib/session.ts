@@ -25,13 +25,19 @@ export function unseal(value: string | undefined): Session | null {
   } catch { return null; }
 }
 /** The address a customer receives: it opens one document and nothing else. */
-export const clientToken = (id: string) => `${Buffer.from(id).toString("base64url")}.${sign(id, "client")}`;
-export function readClientToken(token: string): string | null {
+const token = (use: string, id: string) => `${Buffer.from(id).toString("base64url")}.${sign(id, use)}`;
+export const clientToken = (id: string) => token("client", id);
+export const readClientToken = (value: string) => readToken("client", value);
+/** The address a technician of another company receives: it opens the report of one visit. */
+export const reportToken = (id: string) => token("report", id);
+export const readReportToken = (value: string) => readToken("report", value);
+function readToken(use: string, token: string): string | null {
   const [body, mark] = token.split(".");
   if (!body || !mark) return null;
-  const id = Buffer.from(body, "base64url").toString(), a = Buffer.from(mark), b = Buffer.from(sign(id, "client"));
+  const id = Buffer.from(body, "base64url").toString(), a = Buffer.from(mark), b = Buffer.from(sign(id, use));
   return a.length === b.length && timingSafeEqual(a, b) ? id : null;
 }
+export const sessionCookie = (value: string, age = LASTS) => `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${process.env.VERCEL ? "; Secure" : ""}`;
 export const sessionOf = (req: Request) => unseal(req.headers.get("cookie")?.split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1));
 
 /** A technician only reaches the visits planned for them. */

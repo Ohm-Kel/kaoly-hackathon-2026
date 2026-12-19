@@ -1,7 +1,7 @@
 /** The API and the file import: how another system plugs into Premier Passage. Server-side only. */
 import { createHash, randomBytes } from "node:crypto";
 import data from "@/data/repairs.json";
-import { get, list, put, remove } from "./db/store";
+import { get, list, listOf, put, remove } from "./db/store";
 import { SNAPSHOT_DATE } from "./db/visits";
 import { partLabel, stockFor } from "./intelligence/parts";
 import { AccessError } from "./session";
@@ -11,19 +11,25 @@ import type { ApiKey, Branch } from "./types";
 const print = (key: string) => createHash("sha256").update(key).digest("hex");
 const MAX_KEYS = 20;
 const isKey = (r: object): r is ApiKey => "kind" in r && r.kind === "key";
-export const keys = async () => (await list("follow_ups")).filter(isKey).map(({ id, name, hint, createdAt }) => ({ id, name, hint, createdAt })).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-export async function createKey(name: string) {
-  if ((await keys()).length >= MAX_KEYS) return null;
+/** Without a company, the keys are Brévane's. */
+export const keys = async (company?: string) => (await (company ? listOf(company) : list("follow_ups"))).filter(isKey).map(({ id, name, hint, createdAt }) => ({ id, name, hint, createdAt })).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+export async function createKey(name: string, company?: string) {
+  if ((await keys(company)).length >= MAX_KEYS) return null;
   const key = `pp_${randomBytes(24).toString("hex")}`;
-  const row: ApiKey = { id: `KEY-${print(key)}`, visitId: "", kind: "key", name, hint: key.slice(-4), createdAt: new Date().toISOString() };
+  const row: ApiKey = { id: `${company ? "ORG" : ""}KEY-${print(key)}`, visitId: company ?? "", kind: "key", ...(company && { company }), name, hint: key.slice(-4), createdAt: new Date().toISOString() };
   await put("follow_ups", row);
   return { key, id: row.id, name, hint: row.hint, createdAt: row.createdAt };
 }
-export async function revokeKey(id: string) { if (id.startsWith("KEY-")) await remove("follow_ups", id); }
-export async function requireKey(req: Request) {
+export async function revokeKey(id: string, company?: string) {
+  const row = id.startsWith(company ? "ORGKEY-" : "KEY-") ? await get("follow_ups", id) : null;
+  if (row && isKey(row) && row.company === company) await remove("follow_ups", id);
+}
+/** Returns the company the key belongs to, or null for Brévane. */
+export async function requireKey(req: Request): Promise<string | null> {
   const key = req.headers.get("authorization")?.match(/^Bearer (pp_[0-9a-f]{48})$/)?.[1];
-  const row = key ? await get("follow_ups", `KEY-${print(key)}`) : null;
+  const row = key ? await get("follow_ups", `KEY-${print(key)}`) ?? await get("follow_ups", `ORGKEY-${print(key)}`) : null;
   if (!row || !isKey(row)) throw new AccessError(401, "Clé API absente ou inconnue");
+  return row.company ?? null;
 }
 
 /* ---------- Is this visit still needed? ---------- */
@@ -38,17 +44,18 @@ const fr = (d: string) => d.split("-").reverse().join("/");
 export interface CheckInput { client: string; part?: string | null; type?: string | null; date?: string | null }
 
 /** Same question as the planning check, for any customer of the company. It flags; a person decides. */
-export function checkVisit({ client, part, type, date }: CheckInput) {
+export function checkVisit({ client, part, type, date }: CheckInput, added?: { name: string; site: string } | null) {
   const day = date ?? SNAPSHOT_DATE, ref = part?.trim().toUpperCase() || null;
-  const name = own(DATA.names, client) ?? null;
+  const name = own(DATA.names, client) ?? added?.name ?? null;
   const from = new Date(Date.parse(day) - LOOK_BACK * 86_400_000).toISOString().slice(0, 10);
   const inWindow = (d: string) => d >= from && d <= day;
-  const branch: Branch = client.startsWith("411LY") ? "Lyon" : "Paris";
+  const branch: Branch = client.startsWith("411LY") || added?.site === "Lyon" ? "Lyon" : "Paris";
   const answer = (needed: "needed" | "to_check" | "unknown", reason: string, proof: string[] = []) => ({
     client: { id: client, name }, date: day, needed, reason, proof,
     part: ref ? { ref, label: partLabel(ref), stock: stockFor(ref, branch) } : null, stockDate: SNAPSHOT_DATE,
   });
   if (!name) return answer("unknown", "Client inconnu dans les données de l'entreprise : à vérifier.");
+  if (added) return answer("needed", "Nouveau client : aucun passage dans l'historique.");
   if (ref && !partLabel(ref)) return answer("unknown", `Pièce inconnue au catalogue : ${ref}.`);
   if (ref) {
     const done = (own(DATA.repairs, client) ?? []).find(([, d, r]) => r === ref && inWindow(d));
@@ -62,6 +69,9 @@ export function checkVisit({ client, part, type, date }: CheckInput) {
   }
   return answer("needed", "Rien dans l'historique récent n'indique que cette visite est déjà faite.");
 }
+
+/** Every customer of the company files: Sellsy for Paris, EBP for Lyon. */
+export const FILE_CLIENTS = Object.entries(DATA.names).map(([ref, name]) => ({ ref, name, site: ref.startsWith("411LY") ? "Lyon" : "Paris" }));
 
 /* ---------- File import: the AI says which column is which, a person confirms ---------- */
 export const FIELDS = ["id", "client", "part", "type", "date"] as const;
