@@ -74,6 +74,8 @@ export interface Approval {
 }
 /** retry: the assistant already called and got no report. dueAt: when the first call is due, by the company's rules. */
 export interface FollowUp { retry: boolean; dueAt: string; visitId: string; technicianId: string; customer: string; end: string; arrivedAt: string | null; usual: number | null }
+/** The dispatcher gave this visit to someone else. */
+export interface Assignment { id: string; visitId: string; kind: "assign"; technician: { id: string; name: string } }
 /** The technician said they are on site. The AI calls once the usual time for this kind of visit has passed. */
 export interface Arrival { id: string; visitId: string; kind: "arrival"; at: string }
 export interface ApiError { error: string }

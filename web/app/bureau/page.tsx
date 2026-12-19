@@ -4,12 +4,13 @@ import { ArrowLeft, BellRing, Check, ChevronRight, ClipboardCheck, FileText, Inb
 import { useEffect, useState } from "react";
 import type { Draft, Report, Visit } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
-import { Badge, Button, cn, Disclosure, Empty, Facts, Failure, Field, IconTile, inputClass, LEVEL_ICON, LEVEL_TONE, Loading, Notice, Page, Section } from "@/lib/ui/kit";
+import { Badge, Button, cn, Disclosure, Empty, Facts, Failure, Field, IconTile, inputClass, LEVEL_ICON, LEVEL_TONE, Loading, Notice, Page, Section, Tile } from "@/lib/ui/kit";
 import { day, euros, TYPE } from "@/lib/ui/labels";
 import { Sphere } from "@/lib/ui/Sphere";
 import { useSession } from "@/lib/ui/session";
 import { ReportSummary } from "@/lib/ui/ReportSummary";
 import { ReportForm } from "@/lib/ui/ReportForm";
+import type { toRecover } from "@/lib/intelligence/lundi";
 type Doc = { draft: Draft; visit: Visit | null; report: Report | null; clientLink: string | null };
 const ANSWER = { accepted: "Accepté par le client", declined: "Refusé par le client" };
 const LEVEL = { green: "Prêt à valider", orange: "À regarder", red: "À corriger" };
@@ -21,9 +22,10 @@ const when = (d: string) => new Date(d).toLocaleString("fr-FR", { day: "numeric"
 const State = ({ draft }: { draft: Draft }) => draft.status === "pending" ? <Badge tone={LEVEL_TONE[draft.level]} icon={LEVEL_ICON[draft.level]}>{draft.totalHT === null ? "Prix à saisir" : LEVEL[draft.level]}</Badge>
   : <Badge tone={draft.status === "approved" ? "good" : "neutral"} icon={draft.status === "approved" ? Check : X}>{draft.clientAnswer ? ANSWER[draft.clientAnswer] : STATE[draft.status]}</Badge>;
 
+const sumOf = (list: Doc[], kind: Draft["kind"]) => list.filter((d) => d.draft.kind === kind).reduce((s, d) => s + (d.draft.totalHT ?? 0), 0);
 export default function Office() {
   const catalogue = useApi<{ parts: { ref: string; label: string }[] }>("/api/catalogue").data?.parts ?? [];
-  const { data, error, reload } = useApi<{ mail: boolean; documents: Doc[] }>("/api/documents", 4000);
+  const { data, error, reload } = useApi<{ mail: boolean; documents: Doc[]; recover: Awaited<ReturnType<typeof toRecover>> }>("/api/documents", 4000);
   const [id, setId] = useState<string | null>(null);
   useEffect(() => { const asked = new URLSearchParams(location.search).get("document"); if (asked) setId(asked); }, []); // link in the email
   const [fix, setFix] = useState(false);
@@ -46,6 +48,11 @@ export default function Office() {
   }
   const asked = price || (doc?.draft.kind === "quote" && doc.draft.totalHT !== null ? doc.draft.totalHT.toLocaleString("fr-FR", { useGrouping: false, maximumFractionDigits: 2 }) : ""); // the proposed price, until someone changes it
   const [told, setTold] = useState<string | null>(null);
+  const [made, setMade] = useState<number | null>(null);
+  async function prepare() {
+    setBusy(true); setProblem(null);
+    try { setMade((await call<{ prepared: number }>("/api/documents/a-facturer", {})).prepared); reload(); } catch (e) { setProblem((e as Error).message); } finally { setBusy(false); }
+  }
   async function remind() {
     setBusy(true); setProblem(null); setTold(null);
     try {
@@ -65,10 +72,21 @@ export default function Office() {
           {d.status === "pending" && todo[0] && <span className="line-clamp-2 text-xs wrap-anywhere text-mute">{todo[0].text}{todo.length > 1 && ` (+ ${todo.length - 1})`}</span>}</span>
         <ChevronRight className="size-4 shrink-0 text-mute lg:hidden" aria-hidden /></button></li>; })}</ul></section>;
 
-  return <Page stacked title="Documents" lead="Factures et devis à vérifier" intro={<>Les prix viennent du barème et du contrat. Rien n'est envoyé sans votre accord. <Link href="/relances" className="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4">Relancer les factures en retard</Link></>}>
+  return <Page stacked title="Documents" lead="Ce qu'il faut valider, facturer et encaisser" intro={<>Les prix viennent du barème et du contrat. Rien n'est envoyé sans votre accord. <Link href="/relances" className="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4">Relancer les factures en retard</Link></>}>
     {error && <Failure message={error} retry={reload} />}
     {!data && !error && <Loading label="Chargement des documents" />}
-    {data && !docs.length && <Empty icon={Inbox} title="Aucun document pour l'instant">Ils arrivent ici dès qu'un technicien envoie son compte rendu.</Empty>}
+    {data && <><section aria-label="À traiter" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Tile value={waiting.filter((d) => d.draft.kind === "invoice").length} label="Factures à valider" note={`${euros(sumOf(waiting, "invoice"))} HT`} tone={waiting.length ? "warn" : "neutral"} />
+        <Tile value={waiting.filter((d) => d.draft.kind === "quote").length} label="Devis à valider" note={`${euros(sumOf(waiting, "quote"))} HT`} />
+        <Tile value={closed.filter((d) => d.draft.status === "approved").length} label="Documents validés" note={`${euros(sumOf(closed.filter((d) => d.draft.status === "approved"), "invoice"))} HT facturés`} tone="good" />
+        <Tile value={data.recover.late.count} label="Factures en retard, Paris" note={`${euros(data.recover.late.totalTTC)} TTC sans relance`} /></section>
+      {made !== null && <Notice tone="good" role="status">{made} brouillons préparés. Chacun reste à vérifier ci-dessous.</Notice>}
+      {data.recover.repairs > 0 && <section aria-labelledby="recover" className="glass grid min-w-0 gap-5 rounded-3xl p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-10">
+        <div className="grid content-start gap-3"><h2 id="recover" className="text-2xl leading-tight font-semibold tracking-[-0.03em] sm:text-3xl">{data.recover.repairs} réparations sans facture retrouvée</h2><p className="text-lg"><b className="font-semibold tabular-nums">{euros(data.recover.totalHT)} HT</b> <span className="text-mute">estimés selon la grille tarifaire</span></p>
+          <p className="text-sm text-mute">Après six semaines, la règle interne ne permet plus de facturer. Vérifiez la garantie et une facture sans numéro de bon avant de valider.</p>
+          <div className="flex flex-wrap gap-2"><Button variant="primary" size="touch" busy={busy} onClick={prepare}>Préparer les {data.recover.repairs} brouillons</Button></div></div>
+        <div className="min-w-0"><h3 className="pb-1 font-semibold">Les plus urgentes</h3><ul className="divide-y divide-line border-y border-line">{data.recover.next.map((r) => <li key={r.id} className="flex items-baseline justify-between gap-3 py-2.5"><span className="min-w-0"><span className="block truncate font-medium">{r.customer}</span><span className="text-sm text-mute">{r.branch} · à facturer avant le {r.deadline.split("-").reverse().join("/")}</span></span><span className="font-semibold whitespace-nowrap tabular-nums">{euros(r.totalHT)}</span></li>)}</ul></div></section>}</>}
+    {data && !docs.length && !data.recover.repairs && <Empty icon={Inbox} title="Aucun document pour l'instant">Ils arrivent ici dès qu'un technicien envoie son compte rendu.</Empty>}
     {doc && draft && <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[21rem_minmax(0,1fr)] xl:grid-cols-[29rem_minmax(0,1fr)]">
       <div tabIndex={-1} className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-7 lg:glass lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:rounded-3xl lg:p-5", id && "max-lg:hidden")}>{queue("Documents à valider", waiting)}{data?.mail && waiting.length > 0 && <div className="grid justify-items-start gap-2 px-1"><Button disabled={busy} onClick={remind}><BellRing className="size-4" aria-hidden />Envoyer un rappel maintenant</Button><p role="status" className="text-sm text-mute">{told ?? "Sans décision, un rappel part aussi chaque matin ouvré."}</p></div>}{queue("Déjà traités", closed)}</div>
       <article key={draft.id} className={cn("min-w-0", !id && "hidden lg:block")} aria-labelledby="doc-title">

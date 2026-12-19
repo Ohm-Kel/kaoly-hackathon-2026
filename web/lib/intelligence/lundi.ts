@@ -3,10 +3,11 @@
  * Counts come from rules and amounts from the pricing engine: no language model is involved.
  */
 import data from "@/data/lundi.json";
-import { list } from "@/lib/db/store";
+import { list, replaceDraft } from "@/lib/db/store";
 import { priceVisit } from "@/lib/pricing/engine";
 import type { Branch, Draft, InterventionPacket, Plan, Visit } from "@/lib/types";
 import { getInterventions, SNAPSHOT_DATE } from "./interventions";
+import { getPerformance } from "./performance";
 
 interface Uninvoiced {
   id: string; date: string; deadline: string; branch: Branch; customer: string;
@@ -56,6 +57,14 @@ export function forgottenInvoices(createdAt: string): Draft[] {
       { level: "green", text: v.plan ? `Contrat ${v.plan} actif à cette date` : "Aucun contrat actif à cette date" }],
   }));
 }
+/** The drafts still missing are written. Existing ones are never overwritten. */
+export const prepareForgotten = async () => (await Promise.all(forgottenInvoices(new Date().toISOString()).map((d) => replaceDraft(null, d)))).filter(Boolean).length;
+/** What accounting can still recover: repairs with no draft yet, the nearest deadline first, and the late payments. */
+export async function toRecover() {
+  const known = new Set((await list("drafts")).map((d) => d.id)), left = toInvoice().filter((v) => !known.has(`FAC-${v.id}`));
+  return { repairs: left.length, totalHT: Math.round(left.reduce((s, v) => s + v.totalHT, 0) * 100) / 100, next: left.slice(0, 4).map((v) => ({ id: v.id, customer: v.customer, branch: v.branch, deadline: v.deadline, totalHT: v.totalHT })),
+    late: { count: DATA.overdue.Paris.count, totalTTC: DATA.overdue.Paris.totalTTC } };
+}
 /** A past repair, in the shape the office screen knows. */
 export function pastVisit(id: string): Visit | null {
   const v = DATA.uninvoiced.find((x) => x.id === id);
@@ -64,7 +73,7 @@ export function pastVisit(id: string): Visit | null {
 }
 
 export async function getLundi() {
-  const [packets, approvals, drafts] = await Promise.all([getInterventions(), list("approvals"), list("drafts")]);
+  const [packets, approvals, drafts, performance] = await Promise.all([getInterventions(), list("approvals"), list("drafts"), getPerformance()]);
   const open = packets.filter(isOpen).sort(byDate);
   const out: Omit<Recommendation, "status">[] = [];
 
@@ -130,7 +139,7 @@ export async function getLundi() {
 
   const pending = drafts.filter((d) => d.status === "pending");
   return {
-    snapshotDate: SNAPSHOT_DATE,
+    snapshotDate: SNAPSHOT_DATE, performance,
     recommendations: out.map((r): Recommendation => {
       const last = approvals.filter((a) => a.target === "recommendation" && a.targetId === r.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
       return { ...r, status: last?.decision ?? "pending" };
