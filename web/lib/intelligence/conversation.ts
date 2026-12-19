@@ -66,7 +66,7 @@ function recap(report: ReportFacts) {
   ].filter(Boolean).join("\n");
 }
 
-const agrees = /^(?:oui[, ]*|exactement|correct|tout à fait|c['’]est (?:ça|correct|exact|bon)|(?:oui[, ]+)?je confirme)[.! ]*$/iu;
+const agrees = /^(?:oui|(?:oui[, ]+)?(?:exactement|correct|tout à fait|c['’]est (?:ça|correct|exact|bon)|je confirme))[.! ]*$/iu;
 
 export function validateTurn(raw: unknown, messages: Message[]): ConversationReply {
   const parsed = turn.safeParse(raw);
@@ -74,12 +74,14 @@ export function validateTurn(raw: unknown, messages: Message[]): ConversationRep
   const { action, reply, report } = parsed.data;
   const statements = messages.filter(m => m.role === "technician").map(m => m.text);
   const quoted = (s: string) => statements.some(t => t.includes(s));
+  const tokens = new Set(statements.join(" ").toUpperCase().split(/[^A-Z0-9-]+/));
+  const refs = reply.toUpperCase().match(/\b[A-Z0-9]+-[A-Z0-9]+-\d+\b/g) ?? [];
+  if (refs.some(ref => !isCatalogueRef(ref) || !tokens.has(ref))) return invalid();
   if (report) {
-    if (!quoted(report.summary) || (report.observations && !quoted(report.observations))) return invalid();
+    if (agrees.test(report.summary) || !quoted(report.summary) || (report.observations && !quoted(report.observations))) return invalid();
     const seen = new Set<string>();
-    const tokens = statements.join(" ").toUpperCase().split(/[^A-Z0-9-]+/);
     for (const { ref, qty } of report.parts) {
-      if (!isCatalogueRef(ref) || !tokens.includes(ref) || seen.has(ref)) return invalid();
+      if (!isCatalogueRef(ref) || !tokens.has(ref) || seen.has(ref)) return invalid();
       if (!ref.startsWith("FLUID-") && !Number.isInteger(qty)) return invalid();
       seen.add(ref);
     }
@@ -90,6 +92,7 @@ export function validateTurn(raw: unknown, messages: Message[]): ConversationRep
   }
   if (!report || report.parts.some(p => !p.certain)) return invalid();
   const review = recap(report);
+  if (review.length > 4000) return invalid();
   const previous = messages.at(-2);
   const last = messages.at(-1);
   // A changed extraction always requires a fresh read-back.
