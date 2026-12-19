@@ -1,6 +1,8 @@
 "use client";
+import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { call } from "./api";
+import { Button, cardClass, cn, Failure, Notice } from "./kit";
 export function ResetDemo() {
   const [step, setStep] = useState<"idle" | "ask" | "busy" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -8,12 +10,12 @@ export function ResetDemo() {
     setStep("busy"); setError(null);
     try { await call("/api/demo/reset", { confirm: true }); setStep("done"); } catch (e) { setError((e as Error).message); setStep("ask"); }
   }
-  return <div className="stack" style={{ marginTop: "2rem", justifyItems: "start" }}>
-    {step === "idle" && <button className="btn" onClick={() => setStep("ask")}>Recommencer la démonstration</button>}
-    {(step === "ask" || step === "busy") && <div className="card stack" role="group" aria-label="Recommencer la démonstration">
-      <p style={{ margin: 0 }}>Les comptes rendus, documents et décisions saisis ici seront effacés pour tout le monde. Les données de Brévane ne changent pas.</p>
-      <div className="row"><button className="btn main" disabled={step === "busy"} onClick={reset}>Tout effacer et recommencer</button><button className="btn" disabled={step === "busy"} onClick={() => setStep("idle")}>Annuler</button></div></div>}
-    {step === "done" && <div className="card teal" role="status">C'est fait. La démonstration repart de zéro.</div>}
-    {error && <div className="err" role="alert">{error}</div>}
+  return <div className="grid max-w-xl justify-items-start gap-3">
+    {step === "idle" && <Button variant="ghost" onClick={() => setStep("ask")}><RotateCcw className="size-4" aria-hidden />Recommencer la démonstration</Button>}
+    {(step === "ask" || step === "busy") && <div className={cn(cardClass, "grid animate-enter gap-4 p-4")} role="group" aria-label="Recommencer la démonstration">
+      <p className="text-sm">Les comptes rendus, documents et décisions saisis ici seront effacés pour tout le monde. Les données de Brévane ne changent pas.</p>
+      <div className="flex flex-wrap gap-2"><Button variant="danger" busy={step === "busy"} onClick={reset}>Tout effacer et recommencer</Button><Button disabled={step === "busy"} onClick={() => setStep("idle")}>Annuler</Button></div></div>}
+    {step === "done" && <Notice tone="good" role="status">C'est fait. La démonstration repart de zéro.</Notice>}
+    {error && <Failure message={error} />}
   </div>;
 }
