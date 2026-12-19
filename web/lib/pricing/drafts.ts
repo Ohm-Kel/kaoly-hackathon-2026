@@ -27,6 +27,9 @@ export function buildDrafts(visit: Visit, report: Report): Draft[] {
   if (report.parts.length && !unknown.length && !unsure.length) add("green", "Pièces trouvées au catalogue");
   if (visit.expectedPart && report.outcome === "repaired" && !report.parts.some((p) => p.ref === visit.expectedPart))
     add("orange", `La pièce prévue (${PARTS[visit.expectedPart]?.[0] ?? visit.expectedPart}) n'est pas dans le compte rendu`);
+  // Maintenance, leak checks and installations have no parts line: never let a fitted part go unbilled in silence.
+  if (!absent && report.parts.length && !["depannage", "revisite"].includes(visit.type))
+    add("orange", "Pièce posée pendant une visite sans ligne de pièces : vérifier s'il faut la facturer à part");
   add("green", visit.contract ? `Contrat ${visit.contract.plan} actif sur cet appareil` : "Aucun contrat actif sur cet appareil");
 
   const { lines, totalHT } = priceVisit({
