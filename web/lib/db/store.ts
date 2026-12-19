@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AddedVisit, ApiKey, Approval, ClientRow, CompanyRow, Draft, MailNotice, PhoneCall, Report, RulesRow, VisitStatus } from "../types";
+import type { AddedVisit, ApiKey, Approval, ClientRow, Company, CompanyRow, Draft, MailNotice, PhoneCall, Report, RulesRow, VisitStatus } from "../types";
 
 export interface Tables {
   visit_states: { id: string; visitId: string; status: VisitStatus };
@@ -76,6 +76,13 @@ export async function listOf(company: string): Promise<CompanyRow[]> {
   const { data, error } = await client.from("follow_ups").select("data").eq("visit_id", company);
   if (error) throw new StoreError(`Lecture impossible : ${error.message}`);
   return data.map((r) => r.data as CompanyRow);
+}
+/** The accounts of the other companies, for the morning reminders. */
+export async function companies(): Promise<Company[]> {
+  if (!client) return Object.values(local().follow_ups ?? {}).filter((r): r is Company => "kind" in r && r.kind === "org");
+  const { data, error } = await client.from("follow_ups").select("data").eq("data->>kind", "org").order("id");
+  if (error) throw new StoreError(`Lecture impossible : ${error.message}`);
+  return data.map((r) => r.data as Company);
 }
 type FollowRow = Tables["follow_ups"];
 /** Saves several rows at once. With `fresh`, an existing row is left alone. Returns the ids really written. */

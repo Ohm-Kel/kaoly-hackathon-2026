@@ -6,11 +6,12 @@ import { z } from "zod";
 import { ClientsBody, Email, newRef, plain, Ref, sortClients, text } from "./clients";
 import { keys } from "./connect";
 import { ReportError } from "./db/reports";
-import { get, listOf, putAll, swap } from "./db/store";
-import { mailCompanyClient, mailCompanyOffice } from "./mail";
+import { companies, get, listOf, putAll, swap } from "./db/store";
+import { mailCompanyClient, mailCompanyOffice, mailCompanyReminder } from "./mail";
 import { billedHours, duration } from "./pricing/engine";
 import { AccessError, clientToken, reportToken, sessionOf } from "./session";
-import type { Client, ClientRow, Company, CompanyInfo, Item, Job, JobDoc, JobReport, JobRow, Tech, TechRow } from "./types";
+import { DEFAULTS, dueReminders } from "./rules";
+import type { Check, Client, ClientRow, Company, CompanyInfo, Draft, Item, Job, JobDoc, JobReport, JobRow, Tech, TechRow } from "./types";
 import { euros } from "./ui/labels";
 const scrypt = promisify(scryptCallback) as (p: string, salt: string, n: number) => Promise<Buffer>;
 const MAX = { clients: 300, techs: 40, jobs: 400 };
@@ -177,6 +178,26 @@ export async function decide(id: string, json: unknown) {
   if (!(await swap(job, { ...job, docs: job.docs.map((d) => d.key === b.key ? decided : d) }))) throw new ReportError(409, "Cette visite vient de changer. Rechargez la page");
   if (b.decision === "approved") after(() => mailCompanyClient(company, job, decided, client));
   return { status: decided.status };
+}
+
+/* ---------- Reminders: the office after a day, the direction after two, until someone decides ---------- */
+export function waitingIn(jobs: JobRow[], now: number, ageMatters: boolean) {
+  const docs = jobs.flatMap((job) => job.docs.map((doc) => ({ job, doc, draft: { status: doc.status, createdAt: job.report?.createdAt ?? job.createdAt, checks: [] as Check[] } as Draft })));
+  const today = new Date(now).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  return { ...dueReminders(docs, DEFAULTS, now, ageMatters), late: jobs.filter((j) => !j.report && j.date < today) };
+}
+export async function remindCompany(id: string, asked: boolean) {
+  const s = await load(id), w = waitingIn(s.jobs, Date.now(), !asked), quiet = asked ? 60_000 : 12 * 3_600_000;
+  const who = (j: JobRow) => s.clients.find((c) => c.ref === j.clientRef)?.name ?? j.clientRef;
+  const line = (d: (typeof w.bureau)[number]) => `${d.doc.key === "facture" ? "Facture" : "Devis"} ${d.doc.totalHT === null ? "à chiffrer" : `${euros(d.doc.totalHT)} HT`}, ${who(d.job)}`;
+  const office = [...w.bureau.map(line), ...w.late.map((j) => `Compte rendu manquant : ${who(j)}, ${j.subject}`)], ceo = w.direction.map(line);
+  return { waiting: office.length + ceo.length, office: office.length > 0 && await mailCompanyReminder(s.company, "bureau", office, quiet) ? office.length : 0, direction: ceo.length > 0 && await mailCompanyReminder(s.company, "direction", ceo, quiet) ? ceo.length : 0 };
+}
+/** Every weekday morning. One company's problem never stops the others. */
+export async function remindCompanies(): Promise<number> {
+  let sent = 0;
+  for (const c of await companies()) try { const r = await remindCompany(c.id, false); sent += Number(r.office > 0) + Number(r.direction > 0); } catch (e) { console.error("Company reminder failed", (e as Error).message); }
+  return sent;
 }
 
 /* ---------- Pages opened by a link ---------- */

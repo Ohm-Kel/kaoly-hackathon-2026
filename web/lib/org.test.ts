@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ClientsBody, sortClients } from "./clients";
-import { alreadyDone, priceJob } from "./org";
+import { lateCustomers } from "./intelligence/lundi";
+import { alreadyDone, priceJob, waitingIn } from "./org";
+import { lateLetters } from "./relances";
 import { mayOpen } from "./roles";
 import { clientToken, readClientToken, readReportToken, reportToken } from "./session";
-import type { Job, JobReport } from "./types";
+import type { Job, JobReport, JobRow } from "./types";
 const report = (more: Partial<JobReport> = {}): JobReport => ({ outcome: "repaired", minutes: 70, items: [], unlisted: null, text: null, createdAt: "", ...more });
 test("a company's invoice follows its own prices", () => {
   const c = { hour: 60, travel: 45, items: [{ ref: "VANNE", label: "Vanne", price: 19.9 }] };
@@ -33,4 +35,13 @@ test("a company reaches nothing of Brévane, and links do not swap roles", () =>
   for (const p of ["/lundi", "/api/documents", "/api/clients", "/api/connexions"]) assert.equal(mayOpen("entreprise", p), false);
   for (const r of ["direction", "bureau", "technicien", "regulation"] as const) assert.equal(mayOpen(r, "/api/espace"), false);
   assert.equal(readReportToken(reportToken("ORG-a/V/1")), "ORG-a/V/1"); assert.equal(readReportToken(clientToken("ORG-a/V/1")), null); assert.equal(readClientToken(reportToken("ORG-a/V/1")), null);
+});
+test("a company is reminded: the office after a day, the direction after two, and of late reports", () => {
+  const now = Date.parse("2026-12-19T08:00:00Z"), row = (hours: number, status = "pending") => ({ ref: String(hours), date: "2026-12-10", report: { createdAt: new Date(now - hours * 3.6e6).toISOString() }, docs: [{ key: "facture", status, totalHT: 1, lines: [], checks: [] }] }) as unknown as JobRow;
+  const w = waitingIn([row(2), row(30), row(50), row(60, "approved"), { ref: "L", date: "2026-12-18", report: null, docs: [] } as unknown as JobRow, { ref: "T", date: "2026-12-19", report: null, docs: [] } as unknown as JobRow], now, true);
+  assert.equal(w.bureau.length, 2); assert.equal(w.direction.length, 1); assert.deepEqual(w.late.map((j) => j.ref), ["L"]);
+});
+test("a late-payment letter adds up and never mixes customers", () => {
+  const all = lateLetters(); assert.equal(all.length, 20);
+  for (const [i, c] of lateCustomers.entries()) { assert.equal(Math.round(c.lines.reduce((s, l) => s + l[2], 0) * 100), Math.round(c.totalTTC * 100)); assert.equal(c.lines.length, c.count); assert.equal(all[i].firm, all[i].days >= 30); assert.ok(all[i].days > 0); for (const [id] of c.lines) assert.ok(all[i].body.join().includes(id)); }
 });

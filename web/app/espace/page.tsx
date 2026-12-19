@@ -1,5 +1,5 @@
 "use client";
-import { AlertTriangle, CalendarPlus, Check, Copy, ExternalLink, KeyRound, Trash2, X } from "lucide-react";
+import { AlertTriangle, BellRing, CalendarPlus, Check, Copy, ExternalLink, KeyRound, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import type { SpaceView } from "@/lib/org";
 import type { JobDoc } from "@/lib/types";
@@ -29,6 +29,7 @@ export default function Workspace() {
       {next >= 0 && <ol aria-label="Pour commencer" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">{steps.map(([label, ok, to], i) => <li key={label}><button type="button" onClick={() => setTab(to)} aria-current={i === next ? "step" : undefined} className={cn("flex min-h-13 w-full items-center gap-3 rounded-2xl border px-4 py-2.5 text-left text-sm font-medium", ok ? "border-good/20 bg-good-soft text-good-ink" : i === next ? "border-accent bg-card" : "border-line bg-card/60 text-mute")}>
         {ok ? <Check className="size-5 shrink-0" aria-label="Fait" /> : <span className="grid size-6 shrink-0 place-items-center rounded-full border border-current text-xs tabular-nums">{i + 1}</span>}{label}</button></li>)}</ol>}
       <nav aria-label="Rubriques" className="flex flex-wrap gap-2">{(Object.keys(TABS) as Tab[]).map((t) => <Button key={t} aria-pressed={now === t} variant={now === t ? "primary" : "secondary"} className="min-h-11 rounded-full!" onClick={() => setTab(t)}>{TABS[t]}</Button>)}</nav>
+      {now === "visites" && <Remind data={data} act={act} />}
       {now === "visites" && <Visits data={data} act={act} go={setTab} />}
       {now === "clients" && <section aria-labelledby="clients" className={panel}><h2 id="clients" className={heading}>Clients</h2><ClientForm sites={data.company.sites} file save={(body) => act<Saved>("clients", body)} />
         {data.clients.length > 0 && <ul className="divide-y divide-line border-y border-line">{data.clients.map((c) => <li key={c.ref} className="py-3 wrap-anywhere"><b className="font-semibold">{c.name}</b><p className="text-sm text-mute">{[c.ref, c.site, c.email, c.phone, c.address].filter(Boolean).join(" · ")}</p></li>)}</ul>}</section>}
@@ -37,6 +38,15 @@ export default function Workspace() {
   </Page>;
 }
 
+/** What nobody has handled yet. A reminder leaves by itself every weekday morning, or now. */
+function Remind({ data, act }: { data: SpaceView; act: Act }) {
+  const { busy, problem, run } = useWork(), [told, setTold] = useState<string | null>(null);
+  const today = new Date().toLocaleDateString("sv-SE"), docs = data.jobs.flatMap((j) => j.docs).filter((d) => d.status === "pending").length, late = data.jobs.filter((j) => !j.report && j.date < today).length;
+  if (!docs && !late) return null;
+  const what = [docs && `${docs} document${docs > 1 ? "s" : ""} à valider`, late && `${late} compte${late > 1 ? "s" : ""} rendu${late > 1 ? "s" : ""} en retard`].filter(Boolean).join(" et ");
+  return <section aria-label="Rappels" className="glass flex flex-wrap items-center gap-x-6 gap-y-3 rounded-3xl px-5 py-4 sm:px-8"><div className="min-w-0 flex-1 basis-64"><p className="font-semibold">{what}</p><p role="status" className="text-sm text-mute">{problem ?? told ?? "Sans décision, un rappel part au bureau après un jour, puis à la direction après deux."}</p></div>
+    <Button busy={busy} onClick={() => run(async () => { setTold(null); const r = await act<{ office: number; direction: number }>("remind", {}); setTold(`Rappel envoyé ${[r.office && "au bureau", r.direction && "à la direction"].filter(Boolean).join(" et ")}.`); })}><BellRing className="size-4" aria-hidden />Envoyer un rappel</Button></section>;
+}
 function useWork() {
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null);
   return { busy, problem, run: async (work: () => Promise<void>) => { setBusy(true); setProblem(null); try { await work(); } catch (e) { setProblem((e as Error).message); } finally { setBusy(false); } } };
