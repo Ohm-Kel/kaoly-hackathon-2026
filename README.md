@@ -45,7 +45,9 @@ The app is in French because its users are. Use Chrome for the voice call; every
 5. **The CEO's week (Direction).** Open [Lundi](https://premier-passage.vercel.app/lundi) and press **Préparer les 38 factures**. 38 forgotten repairs become 38 invoice drafts for the office to check.
 6. **Plug in another system (Bureau).** Open [Connexions](https://premier-passage.vercel.app/connexions). Download the example schedule and drop it in: the AI recognises the columns, you confirm, and 8 of its 20 visits are flagged. Then create an API key and press **Envoyer**.
 
-To start again, press **Recommencer la démonstration** on the home page. Everyone shares the same demo, so this also clears other visitors' reports and API keys.
+7. **Open your own company.** Press **Créer un compte entreprise** on the home page. Five steps take you from an empty account to an approved invoice: add a client, a technician and a visit, open the technician's link, tell the visit in your own words, approve. Please use invented names.
+
+To start again, press **Recommencer la démonstration** on the home page. Everyone shares the same demo, so this also clears other visitors' reports and Brévane API keys. Company accounts stay.
 
 ## Invoices, quotes and other software
 
@@ -53,6 +55,8 @@ To start again, press **Recommencer la démonstration** on the home page. Everyo
 - **Replacement quotes** are written when the technician says a machine must be replaced. Brévane has no price list for new machines, so the proposed price is the middle of its own past quotes for that type of machine, shown with the usual range. The office adjusts it. Above €20,000, the CEO signs.
 - **The customer** gets the document from the office, never from the technician, and only after approval: an email with a private link, where a quote can be accepted or declined in one click. In this demo, that email goes to our own inbox.
 - **Nobody is forgotten.** If the technician does not answer the automatic phone call, the AI calls again, three times by default, then emails the office. If a document is not approved, the office gets a reminder after 24 hours and the CEO after 48, every working morning until someone decides. The company sets these delays in Connexions.
+- **New clients** are added by hand in Clients, or sent by the company's own software through the API. A name that already exists in Paris or Lyon is flagged instead of creating a duplicate. Their first visit then follows the same path as any other: dispatcher, AI call, invoice, approval.
+- **Any other company** can open an account with a password. It gets a private workspace with its own clients, technicians, prices and API keys. Its technicians need no account: each visit has a private link where the AI fills the report from what they say. The company's own prices make the invoice, and the office approves it. Brévane can also sign in with a password: the demo one is shown on the [sign-in page](https://premier-passage.vercel.app/compte).
 - **The API** lets Brévane keep its tools. Another system can ask whether a visit is still needed, send a report and get the priced draft back, and collect approved documents for accounting. On the 95 planned return visits, the API gives the same answer as our planning check every time.
 
 ```bash
@@ -170,7 +174,9 @@ The full record, including the figures we withdrew, is in [notes/ai-workflow-log
 
 - The app uses the company's export of 1 December 2026, with a simulated clock. Stock is a file, not a physical count.
 - Half of the return visits looking already done is unusually high, and may come from how the fictional data was generated. The app therefore asks for a phone call and cancels nothing by itself.
-- The demo accounts have no password, so that judges can try every role. A real company would use its own sign-in. Sellsy, Sage and EBP are read from their exports, not live.
+- Brévane's demo accounts open in one click, so that judges can try every role. A company account has one password for the whole office, with no password reset yet.
+- For the other companies, the automatic phone call, the timed reminders and the dispatcher, Monday and parts screens are not open yet: they were built on Brévane's history.
+- Sellsy, Sage and EBP are read from their exports, not live.
 - The invoice page is a copy, not a legal invoice: the official number and VAT stay in Brévane's accounting software. The warranty claims and payment reminders that we studied are not built.
 - Every email goes to the team's own inbox, and the real phone call only to the team's own number, behind a code, because this site is public. The phone call has rung and spoken on a real phone; we have not yet completed a whole report that way. Automatic calls, including repeats, need the technician's page to be open, because the demo clock is simulated. The call on screen works for everyone.
 

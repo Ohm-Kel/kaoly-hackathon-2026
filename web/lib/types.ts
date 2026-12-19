@@ -87,5 +87,23 @@ export interface PhoneCall {
 export interface Rules { callDelay: number; attempts: number; gap: number; remindAfter: number; escalateAfter: number }
 export interface RulesRow extends Rules { id: string; visitId: string; kind: "rules" }
 /** Lets another system use our API. The key itself is never stored, only its fingerprint (in the id). */
-export interface ApiKey { id: string; visitId: string; kind: "key"; name: string; hint: string; createdAt: string }
+export interface ApiKey { id: string; visitId: string; kind: "key"; name: string; hint: string; createdAt: string; company?: string }
 export interface MailNotice { id: string; visitId: string; kind: "mail"; sentAt: string }
+
+/** A customer typed in here or sent by another system. `plan` is Brévane's maintenance contract. */
+export interface Client { ref: string; name: string; email: string | null; phone: string | null; address: string | null; site: string; plan: Plan | null; createdAt: string }
+export interface ClientRow extends Client { id: string; visitId: string; kind: "client" }
+/** A visit planned here for one of those customers, next to the visits of the company planning. */
+export interface AddedVisit { id: string; visitId: string; kind: "visit"; visit: Visit }
+
+/* ---------- Other companies: each has its own workspace ---------- */
+export interface Item { ref: string; label: string; price: number }
+export interface CompanyInfo { name: string; ceo: string; office: string; sites: string[]; hour: number; travel: number; items: Item[]; createdAt: string }
+export interface Company extends CompanyInfo { id: string; visitId: string; kind: "org"; rev: string; salt: string; hash: string; fails: number; lockedUntil: number }
+export interface Tech { ref: string; name: string; phone: string | null; site: string; createdAt: string }
+export interface TechRow extends Tech { id: string; visitId: string; kind: "org-tech" }
+export interface JobReport { outcome: Outcome; minutes: number | null; items: { ref: string; qty: number }[]; unlisted: string | null; text: string | null; createdAt: string }
+export interface JobDoc { key: "facture" | "devis"; lines: DraftLine[]; totalHT: number | null; checks: Check[]; status: Draft["status"]; decidedAt: string | null; clientAnswer?: "accepted" | "declined"; clientAnswerAt?: string }
+export interface Job { ref: string; clientRef: string; techRef: string; date: string; slot: string | null; subject: string; problem: string | null; createdAt: string; report: JobReport | null; docs: JobDoc[] }
+export interface JobRow extends Job { id: string; visitId: string; kind: "org-job"; rev: string; reads: number }
+export type CompanyRow = Company | ClientRow | TechRow | JobRow | ApiKey;

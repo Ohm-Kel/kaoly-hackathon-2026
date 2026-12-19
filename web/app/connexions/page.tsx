@@ -12,6 +12,8 @@ interface Data { snapshotDate: string; sources: { branch: string; tool: string; 
 const SERVICE = { voice: "Assistant vocal", phone: "Appel au téléphone", mail: "Courriel au bureau" };
 const ROUTES: [string, string, string][] = [
   ["GET", "/api/v1/visits", "Les visites prévues, avec notre avis sur chacune"],
+  ["POST", "/api/v1/clients", "Envoyer un nouveau client, ou jusqu'à 100 à la fois"],
+  ["POST", "/api/v1/visits", "Planifier une visite pour un nouveau client"],
   ["POST", "/api/v1/visits/check", "Cette visite est-elle encore utile ?"],
   ["POST", "/api/v1/reports", "Envoyer un compte rendu, recevoir la facture à valider"],
   ["GET", "/api/v1/documents", "Les factures et devis validés, pour la comptabilité"]];

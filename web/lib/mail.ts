@@ -2,7 +2,7 @@
 import type { Doc } from "./db/documents";
 import { list, put } from "./db/store";
 import { clientToken } from "./session";
-import type { Draft, MailNotice, Visit } from "./types";
+import type { Client, Company, Draft, JobDoc, JobRow, MailNotice, Visit } from "./types";
 import { euros, OUTCOME } from "./ui/labels";
 import type { Report } from "./types";
 
@@ -32,7 +32,7 @@ type Letter = { subject: string; text: string; html: string };
 export const siteUrl = () => `https://${env("VERCEL_PROJECT_PRODUCTION_URL") || "premier-passage.vercel.app"}`;
 export const mailReady = () => !!(env("BREVO_API_KEY") && env("MAIL_FROM") && env("DEMO_EMAIL"));
 /** Sends one letter to the demonstration mailbox. `id` names the notice, so that the same one is not repeated within `quiet` ms. Never throws. */
-async function send(id: string, visitId: string, letter: Letter, quiet: number): Promise<boolean> {
+async function send(id: string, visitId: string, letter: Letter, quiet: number, sender = "Brévane IA"): Promise<boolean> {
   const key = env("BREVO_API_KEY"), from = env("MAIL_FROM"), to = env("DEMO_EMAIL");
   if (!key || !from || !to) return false;
   try {
@@ -40,10 +40,11 @@ async function send(id: string, visitId: string, letter: Letter, quiet: number):
     const sent = (await list("follow_ups")).filter((m): m is MailNotice => "kind" in m && m.kind === "mail");
     if (sent.some((m) => m.id === id && now - Date.parse(m.sentAt) < quiet)) return false;
     if (sent.filter((m) => now - Date.parse(m.sentAt) < HOUR).length >= PER_HOUR) { console.error("Mail not sent: hourly limit"); return false; }
+    if (id.startsWith("MAIL-ORG") && sent.filter((m) => m.id.startsWith("MAIL-ORG") && now - Date.parse(m.sentAt) < HOUR).length >= PER_HOUR / 2) return false; // leaves room for Brévane
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000),
       headers: { "api-key": key, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ sender: { name: "Brévane IA", email: from }, to: [{ email: to }], subject: letter.subject, textContent: letter.text, htmlContent: letter.html }),
+      body: JSON.stringify({ sender: { name: sender, email: from }, to: [{ email: to }], subject: letter.subject, textContent: letter.text, htmlContent: letter.html }),
     });
     if (!res.ok) { console.error("Mail refused", res.status, ((await res.json().catch(() => ({}))) as { code?: string }).code); return false; }
     await put("follow_ups", { id, visitId, kind: "mail", sentAt: new Date(now).toISOString() });
@@ -51,8 +52,8 @@ async function send(id: string, visitId: string, letter: Letter, quiet: number):
   } catch (e) { console.error("Mail failed", (e as Error).message); return false; }
 }
 /** A plain letter: who it is for, a few lines, one button. */
-function letter(subject: string, forWhom: string, title: string, lines: string[], button: [label: string, link: string]): Letter {
-  const note = `Démonstration, entreprise fictive. Ce message est destiné à : ${forWhom}. Il arrive dans la boîte de l'équipe.`;
+function letter(subject: string, forWhom: string, title: string, lines: string[], button: [label: string, link: string], about = "Démonstration, entreprise fictive."): Letter {
+  const note = `${about} Ce message est destiné à : ${forWhom}. Il arrive dans la boîte de l'équipe.`;
   return { subject, text: [title, "", ...lines, "", `${button[0]} : ${button[1]}`, "", note].join("\n"),
     html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#232522;max-width:520px"><h1 style="font-size:20px;margin:0 0 16px">${html(title)}</h1>${lines.map((l) => `<p style="margin:0 0 8px">${html(l)}</p>`).join("")}<p style="margin:24px 0"><a href="${html(button[1])}" style="background:#2d2f2b;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none">${html(button[0])}</a></p><p style="font-size:13px;color:#666">${html(note)}</p></div>` };
 }
@@ -76,3 +77,12 @@ export const mailNoReport = (visit: Visit, calls: number) => send(`MAIL-SANS-CR-
 export const mailClient = (draft: Draft, customer: string) => send(`MAIL-CLIENT-${draft.id}`, draft.visitId, letter(`Brévane Froid & Cuisine : votre ${name(draft).toLowerCase()} de ${euros(draft.totalHT ?? 0)} HT`, `le client ${customer}`, `Bonjour, voici votre ${name(draft).toLowerCase()}`,
   [...draft.lines.filter((l) => l.amount > 0).map((l) => `${l.label} : ${euros(l.amount)} HT`), `Total : ${euros(draft.totalHT ?? 0)} HT`, ...(draft.kind === "quote" ? ["Vous pouvez l'accepter ou le refuser en un clic."] : [])],
   [draft.kind === "quote" ? "Voir et répondre au devis" : "Voir la facture", `${siteUrl()}/client/${clientToken(draft.id)}`]), 60_000);
+
+/* Other companies: the same letters under their own name. During the demonstration they also arrive in our mailbox only. */
+const TRIAL = "Démonstration Premier Passage.";
+const price = (d: JobDoc) => d.totalHT === null ? "prix à saisir" : `${euros(d.totalHT)} HT`;
+const docName = (d: JobDoc) => d.key === "facture" ? "Facture" : "Devis";
+export const mailCompanyOffice = (c: Company, job: JobRow, client: Client) => job.docs.length ? send(`MAIL-${job.id}`, c.id, letter(`À valider : ${job.docs.map((d) => `${docName(d).toLowerCase()} ${price(d)}`).join(" et ")}, ${client.name}`, `le bureau de ${c.name} (${c.office})`, client.name,
+  [`${OUTCOME[job.report!.outcome]}, ${job.subject}`, ...job.docs.map((d) => `${docName(d)} : ${price(d)}`)], ["Ouvrir l'espace", `${siteUrl()}/espace`], TRIAL), 30_000, c.name) : Promise.resolve(false);
+export const mailCompanyClient = (c: Company, job: JobRow, doc: JobDoc, client: Client) => send(`MAIL-${job.id}-${doc.key}`, c.id, letter(`${c.name} : votre ${docName(doc).toLowerCase()} de ${price(doc)}`, `le client ${client.name}${client.email ? ` (${client.email})` : ""}`, `Bonjour, voici votre ${docName(doc).toLowerCase()}`,
+  [...doc.lines.map((l) => `${l.label} : ${euros(l.amount)} HT`), `Total : ${price(doc)}`], [doc.key === "devis" ? "Voir et répondre au devis" : "Voir la facture", `${siteUrl()}/client/${clientToken(`${job.id}#${doc.key}`)}`], TRIAL), 60_000, c.name);

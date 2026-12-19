@@ -20,6 +20,8 @@ const INTELLIGENCE = new Map<string, Intelligence>(
 
 function packet(visit: Visit): InterventionPacket {
   const found = INTELLIGENCE.get(visit.id);
+  // A visit added here is for a new customer: there is no past to compare with, and we say so.
+  if (!found && visit.id.startsWith("NOUV-")) return { ...visit, history: [], preflight: { necessity: { status: "needed", reason: "Nouveau client : aucun passage dans l'historique.", evidence: [] }, parts: [], concerns: [] } };
   if (!found) throw new Error(`No preflight data for ${visit.id}: run scripts/data/build_visits.py`);
   // A copy, so that callers cannot alter the shared data.
   return { ...visit, ...structuredClone(found) };
