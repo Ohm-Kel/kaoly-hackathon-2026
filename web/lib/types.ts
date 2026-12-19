@@ -106,7 +106,7 @@ export interface CompanyInfo { name: string; ceo: string; office: string; sites:
 export interface Company extends CompanyInfo { id: string; visitId: string; kind: "org"; rev: string; salt: string; hash: string; fails: number; lockedUntil: number }
 export interface Tech { ref: string; name: string; phone: string | null; site: string; createdAt: string }
 export interface TechRow extends Tech { id: string; visitId: string; kind: "org-tech" }
-export interface JobReport { outcome: Outcome; minutes: number | null; items: { ref: string; qty: number }[]; unlisted: string | null; text: string | null; createdAt: string }
+export interface JobReport { outcome: Outcome; minutes: number | null; items: { ref: string; qty: number }[]; unlisted: string | null; text: string | null; transcript?: Message[]; createdAt: string }
 export interface JobDoc { key: "facture" | "devis"; lines: DraftLine[]; totalHT: number | null; checks: Check[]; status: Draft["status"]; decidedAt: string | null; clientAnswer?: "accepted" | "declined"; clientAnswerAt?: string }
 export interface Job { ref: string; clientRef: string; techRef: string; date: string; slot: string | null; subject: string; problem: string | null; createdAt: string; report: JobReport | null; docs: JobDoc[] }
 export interface JobRow extends Job { id: string; visitId: string; kind: "org-job"; rev: string; reads: number }

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { mayOpen, ROLES, type Session } from "../roles";
 import { cn } from "./kit";
 import { SessionProvider } from "./session";
+import { LanguageButton } from "./Translate";
 
 const LINKS: [string, string, LucideIcon][] = [["/lundi", "Lundi", CalendarDays], ["/regulation", "Interventions", Wrench], ["/bureau", "Documents", FileText], ["/relances", "Relances", BellRing], ["/clients", "Clients", Users], ["/connexions", "Connexions", Plug]];
 /** On a phone, five long words would touch each other. */
@@ -21,10 +22,10 @@ export function Shell({ session, children }: { session: Session | null; children
     <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-card focus:px-4 focus:py-2">Aller au contenu</a>
     <header className="mx-auto w-full max-w-[100rem] px-4 sm:px-6 lg:px-10"><div className={cn("flex min-h-16 items-center justify-between gap-4 border-b", home ? "border-transparent" : "border-line")}>
       {customer ? <p className="text-sm text-mute">Envoyé avec Premier Passage</p> : <Link href="/" aria-label="Premier Passage, accueil" className="flex min-h-11 items-center gap-4 rounded-lg"><Mark />{!home && <span className={cn(session && !out && "max-sm:hidden", "border-l border-line pl-4 font-semibold tracking-[-0.015em]")}>Premier Passage</span>}</Link>}
-      {session && !out ? <div className="flex min-w-0 items-center gap-3 text-sm"><p className="truncate font-medium">{session.name ?? ROLES[session.role].label}</p>
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3"><LanguageButton />{session && !out ? <div className="flex min-w-0 items-center gap-3 text-sm"><p className="truncate font-medium">{session.name ?? ROLES[session.role].label}</p>
         {session.company ? <button type="button" onClick={() => fetch("/api/connexion", { method: "DELETE" }).then(() => location.assign("/compte"))} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border-l border-line pl-3 text-mute hover:text-ink"><LogOut className="size-3.5" aria-hidden />Se déconnecter</button>
         : <Link href="/" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border-l border-line pl-3 text-mute hover:text-ink"><RefreshCw className="size-3.5" aria-hidden />Changer de poste</Link>}</div>
-        : !customer && !product && <p className={cn("text-right text-sm", !home && "max-sm:hidden")}>Brévane Froid &amp; Cuisine<span className="max-sm:hidden"> · 1 déc. 2026</span></p>}</div></header>
+        : !customer && !product && <p className={cn("text-right text-sm", !home && "max-sm:hidden")}>Brévane Froid &amp; Cuisine<span className="max-sm:hidden"> · 1 déc. 2026</span></p>}</div></div></header>
     <div className="min-w-0 flex-1">{children}</div>
     {dock && <nav aria-label="Écrans" className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-20 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2 rounded-full bg-[rgb(45_47_43/0.95)] px-3 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_14px_36px_rgb(35_37_34/0.3)] backdrop-blur-md sm:bottom-5 sm:px-5 print:hidden">
       <ul className="grid auto-cols-fr grid-flow-col">{links.map(([href, label, Icon]) => <li key={href}><Link href={href} aria-current={path === href ? "page" : undefined}

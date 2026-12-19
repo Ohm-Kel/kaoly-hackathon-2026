@@ -9,7 +9,7 @@ import { OUTCOME } from "./labels";
 import { canListen, listen } from "./voice";
 const box = cn(inputClass, "min-h-12 sm:text-base!");
 /** Speak or type; the assistant fills the fields; the technician checks and sends. */
-export function JobReportForm({ token, items, initial, locked }: { token: string; items: Item[]; initial: JobReport | null; locked: boolean }) {
+export function JobReportForm({ token, items, initial, locked, onSent }: { onSent?: () => void; token: string; items: Item[]; initial: JobReport | null; locked: boolean }) {
   const [text, setText] = useState(initial?.text ?? "");
   const [mic, setMic] = useState<ReturnType<typeof listen> | null>(null);
   const [voice, setVoice] = useState(false);
@@ -36,7 +36,7 @@ export function JobReportForm({ token, items, initial, locked }: { token: string
   });
   const send = () => run("send", async () => {
     await call(route, { do: "send", with: { outcome, minutes: idle || !minutes ? null : Number(minutes), items: idle ? [] : Object.entries(qty).filter(([, n]) => n > 0).map(([ref, n]) => ({ ref, qty: n })), unlisted: idle ? null : unlisted, text } });
-    setSent(true);
+    setSent(true); onSent?.();
   });
   if (sent) return <Notice tone="good" role="status" title="Compte rendu envoyé au bureau">Bonne route !</Notice>;
   if (locked) return <Notice title="Cette visite est terminée">Le bureau a déjà validé un document. Appelez-le pour une correction.</Notice>;

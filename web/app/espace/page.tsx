@@ -5,11 +5,14 @@ import type { SpaceView } from "@/lib/org";
 import type { JobDoc } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
 import { ClientForm, type Saved } from "@/lib/ui/ClientForm";
-import { Badge, Button, cn, Failure, Field, inputClass, LEVEL_ICON, LEVEL_TONE, Loading, Notice, Page } from "@/lib/ui/kit";
+import { Badge, Button, cn, Disclosure, Failure, Field, inputClass, LEVEL_ICON, LEVEL_TONE, Loading, Notice, Page } from "@/lib/ui/kit";
+import { JobCall } from "@/lib/ui/JobCall";
 import { day, euros, OUTCOME } from "@/lib/ui/labels";
 const panel = "glass grid min-w-0 content-start gap-5 rounded-3xl p-5 sm:p-8", heading = "text-2xl font-semibold tracking-[-0.03em] sm:text-3xl";
-const TABS = { visites: "Visites", clients: "Clients", equipe: "Équipe et tarifs", api: "API" };
+const TABS = { direction: "Direction", visites: "Régulation", technicien: "Technicien", bureau: "Bureau", clients: "Clients", equipe: "Équipe et tarifs", api: "API" };
 type Tab = keyof typeof TABS;
+const POSTS: Tab[] = ["direction", "visites", "technicien", "bureau"], SETUP: Tab[] = ["clients", "equipe", "api"];
+const LEADS: Partial<Record<Tab, string>> = { direction: "Les chiffres et ce qui attend une décision", visites: "Vérifier que chaque trajet est utile", technicien: "Ses visites et son compte rendu", bureau: "Factures et devis à valider" };
 const DOC = { facture: "Facture", devis: "Devis" }, STATE = { pending: "À valider", approved: "Validé", rejected: "Refusé" }, ANSWER = { accepted: "Accepté par le client", declined: "Refusé par le client" };
 const TONE = { pending: "warn", approved: "good", rejected: "bad" } as const;
 const amount = (s: string) => Number(s.replace(",", ".").replace(/\s/g, ""));
@@ -21,21 +24,55 @@ export default function Workspace() {
   const act: Act = async <T,>(what: string, body: unknown) => { const r = await call<T>("/api/espace", { do: what, with: body }); reload(); return r; };
   const docs = data?.jobs.flatMap((j) => j.docs) ?? [];
   const steps: [string, boolean, Tab][] = data ? [["Ajouter un client", data.clients.length > 0, "clients"], ["Ajouter un technicien", data.techs.length > 0, "equipe"], ["Planifier une visite", data.jobs.length > 0, "visites"],
-    ["Recevoir le compte rendu", data.jobs.some((j) => j.report), "visites"], ["Valider la facture", docs.some((d) => d.status === "approved"), "visites"]] : [];
-  const next = steps.findIndex(([, ok]) => !ok), now = tab ?? (next >= 0 ? steps[next][2] : "visites");
-  return <Page stacked title={data?.company.name ?? "Votre espace"} lead="De la visite à la facture">
+    ["Recevoir le compte rendu", data.jobs.some((j) => j.report), "technicien"], ["Valider la facture", docs.some((d) => d.status === "approved"), "bureau"]] : [];
+  const next = steps.findIndex(([, ok]) => !ok), now = tab ?? (next >= 0 ? steps[next][2] : "direction");
+  return <Page stacked title={data?.company.name ?? "Votre espace"} lead={LEADS[now] ?? "De la visite à la facture"}>
     {error && <Failure message={error} retry={reload} />}{!data && !error && <Loading label="Chargement de l'espace" />}
     {data && <>
       {next >= 0 && <ol aria-label="Pour commencer" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">{steps.map(([label, ok, to], i) => <li key={label}><button type="button" onClick={() => setTab(to)} aria-current={i === next ? "step" : undefined} className={cn("flex min-h-13 w-full items-center gap-3 rounded-2xl border px-4 py-2.5 text-left text-sm font-medium", ok ? "border-good/20 bg-good-soft text-good-ink" : i === next ? "border-accent bg-card" : "border-line bg-card/60 text-mute")}>
         {ok ? <Check className="size-5 shrink-0" aria-label="Fait" /> : <span className="grid size-6 shrink-0 place-items-center rounded-full border border-current text-xs tabular-nums">{i + 1}</span>}{label}</button></li>)}</ol>}
-      <nav aria-label="Rubriques" className="flex flex-wrap gap-2">{(Object.keys(TABS) as Tab[]).map((t) => <Button key={t} aria-pressed={now === t} variant={now === t ? "primary" : "secondary"} className="min-h-11 rounded-full!" onClick={() => setTab(t)}>{TABS[t]}</Button>)}</nav>
-      {now === "visites" && <Remind data={data} act={act} />}
+      <nav aria-label="Rubriques" className="flex flex-wrap items-center gap-x-8 gap-y-3">{[POSTS, SETUP].map((group, i) => <div key={i} role="group" aria-label={i ? "Réglages" : "Postes"} className="flex flex-wrap gap-2">{group.map((t) => <Button key={t} aria-pressed={now === t} variant={now === t ? "primary" : i ? "ghost" : "secondary"} className="min-h-11 rounded-full!" onClick={() => setTab(t)}>{TABS[t]}</Button>)}</div>)}</nav>
+      {(now === "direction" || now === "bureau") && <Remind data={data} act={act} />}
+      {now === "direction" && <Boss data={data} go={setTab} />}
+      {now === "technicien" && <TechnicianPost data={data} reload={reload} go={setTab} />}
+      {now === "bureau" && <Office data={data} act={act} go={setTab} />}
       {now === "visites" && <Visits data={data} act={act} go={setTab} />}
       {now === "clients" && <section aria-labelledby="clients" className={panel}><h2 id="clients" className={heading}>Clients</h2><ClientForm sites={data.company.sites} file save={(body) => act<Saved>("clients", body)} />
         {data.clients.length > 0 && <ul className="divide-y divide-line border-y border-line">{data.clients.map((c) => <li key={c.ref} className="py-3 wrap-anywhere"><b className="font-semibold">{c.name}</b><p className="text-sm text-mute">{[c.ref, c.site, c.email, c.phone, c.address].filter(Boolean).join(" · ")}</p></li>)}</ul>}</section>}
       {now === "equipe" && <><Team data={data} act={act} /><Rates data={data} act={act} /></>}
       {now === "api" && <Api data={data} act={act} />}</>}
   </Page>;
+}
+
+/** What the head of the company looks at first. Every figure is counted from the company's own visits. */
+function Boss({ data, go }: { data: SpaceView; go: (t: Tab) => void }) {
+  const today = new Date().toLocaleDateString("sv-SE"), docs = data.jobs.flatMap((j) => j.docs.map((d) => ({ ...d, job: j })));
+  const sum = (key: JobDoc["key"], status: JobDoc["status"]) => docs.filter((d) => d.key === key && d.status === status).reduce((t, d) => t + (d.totalHT ?? 0), 0);
+  const waiting = docs.filter((d) => d.status === "pending"), late = data.jobs.filter((j) => !j.report && j.date < today), doubtful = data.jobs.filter((j) => !j.report && j.advice.needed === "to_check");
+  const figures: [string, string, string, Tab][] = [["Facturé", euros(sum("facture", "approved")), "factures validées, HT", "bureau"], ["À valider", String(waiting.length), `${euros(sum("facture", "pending"))} HT de factures en attente`, "bureau"],
+    ["Comptes rendus en retard", String(late.length), "visites passées, pas encore facturables", "technicien"], ["Trajets à vérifier", String(doubtful.length), "même travail déjà fait chez ce client", "visites"]];
+  return <><section aria-label="Chiffres" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{figures.map(([label, value, what, to]) => <button key={label} type="button" onClick={() => go(to)} className="glass grid content-start gap-1 rounded-3xl p-5 text-left sm:p-6"><span className="font-medium">{label}</span><span className="text-4xl font-semibold tracking-[-0.04em] tabular-nums">{value}</span><span className="text-sm text-mute">{what}</span></button>)}</section>
+    <section aria-labelledby="team-work" className={panel}><h2 id="team-work" className={heading}>L'équipe</h2>{data.techs.length ? <ul className="divide-y divide-line border-y border-line">{data.techs.map((t) => { const own = data.jobs.filter((j) => j.techRef === t.ref), told = own.filter((j) => j.report), paid = own.flatMap((j) => j.docs).filter((d) => d.key === "facture" && d.status === "approved").reduce((s, d) => s + (d.totalHT ?? 0), 0);
+      return <li key={t.ref} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-3"><b className="font-semibold">{t.name}</b><span className="text-sm text-mute tabular-nums">{own.length} visite{own.length > 1 ? "s" : ""}, {told.length} compte{told.length > 1 ? "s" : ""} rendu{told.length > 1 ? "s" : ""}, {euros(paid)} HT facturés</span></li>; })}</ul> : <div><Button variant="primary" onClick={() => go("equipe")}>Ajouter un technicien</Button></div>}</section></>;
+}
+/** Pick a name, see that person's visits, and live their day: arrive, be called, tell the visit. */
+function TechnicianPost({ data, reload, go }: { data: SpaceView; reload: () => void; go: (t: Tab) => void }) {
+  const [tech, setTech] = useState<string | null>(data.techs.length === 1 ? data.techs[0].ref : null), [open, setOpen] = useState<string | null>(null);
+  const me = data.techs.find((t) => t.ref === tech), mine = data.jobs.filter((j) => j.techRef === tech).sort((a, b) => Number(!!a.report) - Number(!!b.report) || a.date.localeCompare(b.date)), job = mine.find((j) => j.ref === open);
+  if (!data.techs.length) return <section className={panel}><h2 className={heading}>Aucun technicien</h2><div><Button variant="primary" onClick={() => go("equipe")}>Ajouter un technicien</Button></div></section>;
+  return <><section aria-labelledby="who" className={panel}><h2 id="who" className={heading}>Qui êtes-vous ?</h2><div className="flex flex-wrap gap-2">{data.techs.map((t) => <Button key={t.ref} size="touch" aria-pressed={tech === t.ref} variant={tech === t.ref ? "primary" : "secondary"} onClick={() => { setTech(t.ref); setOpen(null); }}>{t.name}</Button>)}</div></section>
+    {me && !job && <section aria-label={`Visites de ${me.name}`} className="grid gap-3">{mine.length ? mine.map((j) => <button type="button" key={j.ref} onClick={() => setOpen(j.ref)} className="glass flex flex-wrap items-center justify-between gap-3 rounded-3xl p-5 text-left"><span className="min-w-0 wrap-anywhere"><b className="text-xl font-semibold tracking-[-0.025em]">{j.client}</b><span className="block text-mute">{j.subject}. {day(j.date)}{j.slot && `, ${j.slot}`}</span></span><Badge tone={j.report ? "good" : "neutral"}>{j.report ? "Compte rendu envoyé" : "À faire"}</Badge></button>)
+      : <div className={panel}><p>Aucune visite pour {me.name}.</p><div><Button variant="primary" onClick={() => go("visites")}>Planifier une visite</Button></div></div>}</section>}
+    {job && <section aria-label={`Visite chez ${job.client}`} className={cn(panel, "mx-auto w-full max-w-xl")}><div><Button variant="ghost" className="-ml-3" onClick={() => setOpen(null)}>Toutes ses visites</Button><h2 className={heading}>{job.client}</h2><p className="mt-1 text-mute">{job.subject}. {day(job.date)}{job.slot && `, ${job.slot}`}</p>{job.problem && <p className="mt-2">« {job.problem} »</p>}</div>
+      <JobCall key={job.ref} token={job.reportLink.split("/").pop()!} items={data.company.items} initial={job.report} locked={job.docs.some((d) => d.status === "approved")} onSent={reload} /></section>}</>;
+}
+/** The documents to approve, each with the technician's own words. */
+function Office({ data, act, go }: { data: SpaceView; act: Act; go: (t: Tab) => void }) {
+  const ready = data.jobs.filter((j) => j.docs.length).sort((a, b) => Number(b.docs.some((d) => d.status === "pending")) - Number(a.docs.some((d) => d.status === "pending")));
+  if (!ready.length) return <section className={panel}><h2 className={heading}>Rien à valider</h2><p className="text-mute">Une facture arrive ici dès qu'un technicien a raconté sa visite.</p><div><Button variant="primary" onClick={() => go("technicien")}>Voir les techniciens</Button></div></section>;
+  return <>{ready.map((j) => <section key={j.ref} aria-label={`Documents de ${j.client}`} className={panel}><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 wrap-anywhere"><h2 className={heading}>{j.client}</h2><p className="mt-1 text-mute">{j.subject}. {day(j.date)}, {j.tech}</p></div>{j.report && <Badge tone={j.report.outcome === "repaired" ? "good" : "warn"}>{OUTCOME[j.report.outcome]}</Badge>}</div>
+    {j.report?.transcript?.length ? <Disclosure label="La conversation"><ol className="grid gap-2 text-sm">{j.report.transcript.map((m, i) => <li key={i} className={cn("max-w-[88%] rounded-2xl px-3.5 py-2 whitespace-pre-line wrap-anywhere", m.role === "assistant" ? "justify-self-start border border-line bg-card" : "justify-self-end bg-accent-soft")}><span className="sr-only">{m.role === "assistant" ? "Assistant : " : "Technicien : "}</span>{m.text}</li>)}</ol></Disclosure> : j.report?.text && <p className="wrap-anywhere">« {j.report.text} »</p>}
+    <div className="grid items-start gap-5 lg:grid-cols-2">{j.docs.map((d) => <Doc key={d.key} visit={j.ref} doc={d} link={j.clientLinks[d.key]} act={act} />)}</div></section>)}</>;
 }
 
 /** What nobody has handled yet. A reminder leaves by itself every weekday morning, or now. */
@@ -56,6 +93,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   return <Button onClick={() => navigator.clipboard.writeText(text).then(() => setState("done"), () => setState("no"))}>{state === "done" ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}{state === "done" ? "Copié" : state === "no" ? "Copie impossible" : label}</Button>;
 }
 
+/** The dispatcher plans and sees what happened; the documents are in the office. */
 function Visits({ data, act, go }: { data: SpaceView; act: Act; go: (t: Tab) => void }) {
   const { busy, problem, run } = useWork();
   const empty = { client: "", technician: "", date: new Date().toLocaleDateString("sv-SE"), slot: "", subject: "", problem: "" };
@@ -76,7 +114,7 @@ function Visits({ data, act, go }: { data: SpaceView; act: Act; go: (t: Tab) => 
       {j.report ? <Badge tone={j.report.outcome === "repaired" ? "good" : "warn"}>{OUTCOME[j.report.outcome]}</Badge> : <Badge>Attend le compte rendu</Badge>}</div>
       {!j.report && (j.advice.needed === "to_check" ? <Notice tone="warn" icon={AlertTriangle} title="Cette visite a peut-être déjà été faite">{j.advice.reason}</Notice> : <p className="text-sm text-good-ink">Visite utile. {j.advice.reason}</p>)}
       {j.report?.text && <p className="wrap-anywhere">« {j.report.text} »</p>}
-      {j.docs.length > 0 && <div className="grid items-start gap-5 lg:grid-cols-2">{j.docs.map((d) => <Doc key={d.key} visit={j.ref} doc={d} link={j.clientLinks[d.key]} act={act} />)}</div>}
+      {j.docs.length > 0 && <div><Button onClick={() => go("bureau")}>Voir {j.docs.length > 1 ? "les documents" : "le document"} au bureau</Button></div>}
       {!j.docs.some((d) => d.status === "approved") && <div className="grid gap-2"><p className="text-sm text-mute">{j.report ? "Une erreur ? Le compte rendu peut encore être corrigé." : `Envoyez ce lien à ${j.tech} : il ouvre cette visite, sans compte.`}</p><div className="flex flex-wrap gap-2"><CopyButton text={`${location.origin}${j.reportLink}`} label="Copier le lien du technicien" /><a href={j.reportLink} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-2 px-2 text-sm font-medium underline underline-offset-2"><ExternalLink className="size-4" aria-hidden />Ouvrir le compte rendu</a></div></div>}</section>)}</>;
 }
 function Doc({ visit, doc, link, act }: { visit: string; doc: JobDoc; link?: string; act: Act }) {

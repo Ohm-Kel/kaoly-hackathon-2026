@@ -2,6 +2,7 @@
  *  DEMO_EMAIL plays the office and the CEO, DEMO_CLIENT_EMAIL plays every customer. */
 import type { Doc } from "./db/documents";
 import { list, put } from "./db/store";
+import { dossierMail, dossierPdf, type Dossier } from "./dossier";
 import type { LateLetter } from "./relances";
 import { clientToken } from "./session";
 import type { Client, Company, Draft, JobDoc, JobRow, MailNotice, Visit } from "./types";
@@ -20,17 +21,20 @@ export function approvalMail(visit: Visit, report: Report, drafts: Draft[], base
   const link = `${base}/bureau?document=${encodeURIComponent(drafts[0].id)}`;
   const subject = `À valider : ${drafts.map((d) => `${name(d).toLowerCase()} ${total(d)}`).join(" et ")}, ${visit.customer.name}`;
   const facts = [`${OUTCOME[report.outcome]} par ${visit.technician.name} (${visit.branch})`, visit.equipment ? `${visit.equipment.type}, ${visit.equipment.brand}` : null].filter((x): x is string => !!x);
-  const text = [visit.customer.name, ...facts, "", ...drafts.map((d) => `${name(d)} : ${total(d)} (${LEVEL[d.level]})`), ...(points.length ? ["", "À vérifier :", ...points.map((p) => `- ${p}`)] : []), "", `Ouvrir le document : ${link}`, "", "Rien n'est envoyé au client sans votre accord. Démonstration, entreprise fictive."].join("\n");
+  const dossier: Dossier = { company: "Brévane Froid & Cuisine", customer: visit.customer.name, facts: [...facts, `Intervention ${visit.id}`, ...(report.minutes ? [`Temps sur place : ${report.minutes} min`] : [])], technician: visit.technician.name,
+    documents: drafts.map((d) => ({ title: name(d), lines: d.lines, totalHT: d.totalHT, checks: d.checks })), talk: report.transcript, told: report.observations };
+  const more = dossierMail(dossier);
+  const text = [visit.customer.name, ...facts, "", ...drafts.map((d) => `${name(d)} : ${total(d)} (${LEVEL[d.level]})`), ...(points.length ? ["", "À vérifier :", ...points.map((p) => `- ${p}`)] : []), "", `Ouvrir le document : ${link}`, "", more.text, "", "Rien n'est envoyé au client sans votre accord. Démonstration, entreprise fictive."].join("\n");
   const body = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#232522;max-width:520px">
 <h1 style="font-size:20px;margin:0 0 4px">${html(visit.customer.name)}</h1><p style="margin:0 0 16px;color:#555">${facts.map(html).join("<br>")}</p>
 ${drafts.map((d) => `<p style="margin:0 0 8px"><b>${name(d)} : ${html(total(d))}</b><br>${LEVEL[d.level]}</p>`).join("")}
 ${points.length ? `<p style="margin:16px 0 4px"><b>À vérifier</b></p><ul style="margin:0;padding-left:20px">${points.map((p) => `<li>${html(p)}</li>`).join("")}</ul>` : ""}
-<p style="margin:24px 0"><a href="${html(link)}" style="background:#2d2f2b;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none">Ouvrir le document</a></p>
+<p style="margin:24px 0"><a href="${html(link)}" style="background:#2d2f2b;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none">Ouvrir le document</a></p>${more.html}
 <p style="font-size:13px;color:#666">Rien n'est envoyé au client sans votre accord. Démonstration, entreprise fictive.</p></div>`;
-  return { subject, text, html: body };
+  return { subject, text, html: body, file: { name: `conversation-et-calcul-${visit.id}.pdf`, content: dossierPdf(dossier) } };
 }
 
-type Letter = { subject: string; text: string; html: string };
+type Letter = { subject: string; text: string; html: string; file?: { name: string; content: Buffer } };
 export const siteUrl = () => `https://${env("VERCEL_PROJECT_PRODUCTION_URL") || "premier-passage.vercel.app"}`;
 export const mailReady = () => !!(env("BREVO_API_KEY") && env("MAIL_FROM") && env("DEMO_EMAIL"));
 /** Sends one letter to the demonstration mailbox. `id` names the notice, so that the same one is not repeated within `quiet` ms. Never throws. */
@@ -46,7 +50,7 @@ async function send(id: string, visitId: string, letter: Letter, quiet: number, 
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000),
       headers: { "api-key": key, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ sender: { name: sender, email: from }, to: [{ email: to }], subject: letter.subject, textContent: letter.text, htmlContent: letter.html }),
+      body: JSON.stringify({ sender: { name: sender, email: from }, to: [{ email: to }], subject: letter.subject, textContent: letter.text, htmlContent: letter.html, ...(letter.file && { attachment: [{ name: letter.file.name, content: letter.file.content.toString("base64") }] }) }),
     });
     if (!res.ok) { console.error("Mail refused", res.status, ((await res.json().catch(() => ({}))) as { code?: string }).code); return false; }
     await put("follow_ups", { id, visitId, kind: "mail", sentAt: new Date(now).toISOString() });
@@ -84,8 +88,13 @@ export const mailClient = (draft: Draft, customer: string) => send(`MAIL-CLIENT-
 const TRIAL = "Démonstration Premier Passage.";
 const price = (d: JobDoc) => d.totalHT === null ? "prix à saisir" : `${euros(d.totalHT)} HT`;
 const docName = (d: JobDoc) => d.key === "facture" ? "Facture" : "Devis";
-export const mailCompanyOffice = (c: Company, job: JobRow, client: Client) => job.docs.length ? send(`MAIL-${job.id}`, c.id, letter(`À valider : ${job.docs.map((d) => `${docName(d).toLowerCase()} ${price(d)}`).join(" et ")}, ${client.name}`, `le bureau de ${c.name} (${c.office})`, client.name,
-  [`${OUTCOME[job.report!.outcome]}, ${job.subject}`, ...job.docs.map((d) => `${docName(d)} : ${price(d)}`)], ["Ouvrir l'espace", `${siteUrl()}/espace`], TRIAL), 30_000, c.name) : Promise.resolve(false);
+export const mailCompanyOffice = async (c: Company, job: JobRow, client: Client, technician: string) => {
+  if (!job.docs.length || !job.report) return false;
+  const r = job.report, dossier: Dossier = { company: c.name, customer: client.name, facts: [`${OUTCOME[r.outcome]}, ${job.subject}`, `Visite ${job.ref}`, ...(r.minutes ? [`Temps sur place : ${r.minutes} min`] : [])], technician,
+    documents: job.docs.map((d) => ({ title: docName(d), lines: d.lines, totalHT: d.totalHT, checks: d.checks })), talk: r.transcript ?? [], told: r.text };
+  const base = letter(`À valider : ${job.docs.map((d) => `${docName(d).toLowerCase()} ${price(d)}`).join(" et ")}, ${client.name}`, `le bureau de ${c.name} (${c.office})`, client.name, [dossier.facts[0], ...job.docs.map((d) => `${docName(d)} : ${price(d)}`)], ["Ouvrir l'espace", `${siteUrl()}/espace`], TRIAL), more = dossierMail(dossier);
+  return send(`MAIL-${job.id}`, c.id, { ...base, text: `${base.text}\n\n${more.text}`, html: `${base.html}<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#232522;max-width:520px">${more.html}</div>`, file: { name: `conversation-et-calcul-${job.ref}.pdf`, content: dossierPdf(dossier) } }, 30_000, c.name);
+};
 export const mailCompanyClient = (c: Company, job: JobRow, doc: JobDoc, client: Client) => send(`MAIL-${job.id}-${doc.key}`, c.id, letter(`${c.name} : votre ${docName(doc).toLowerCase()} de ${price(doc)}`, `le client ${client.name}${client.email ? ` (${client.email})` : ""}`, `Bonjour, voici votre ${docName(doc).toLowerCase()}`,
   [...doc.lines.map((l) => `${l.label} : ${euros(l.amount)} HT`), `Total : ${price(doc)}`], [doc.key === "devis" ? "Voir et répondre au devis" : "Voir la facture", `${siteUrl()}/client/${clientToken(`${job.id}#${doc.key}`)}`], TRIAL), 60_000, c.name, true);
 export const mailCompanyReminder = (c: Company, who: "bureau" | "direction", lines: string[], quiet: number) => {
