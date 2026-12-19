@@ -1,0 +1,48 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Approval, Draft, Report, VisitStatus } from "../types";
+
+export interface Tables {
+  visit_states: { id: string; visitId: string; status: VisitStatus };
+  reports: Report;
+  drafts: Draft;
+  approvals: Approval;
+  follow_ups: { id: string; visitId: string; snoozedUntil: string };
+}
+type Name = keyof Tables;
+export class StoreError extends Error {}
+
+const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SECRET_KEY;
+const client: SupabaseClient | null = url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
+
+// Without Supabase, development uses a local file. Production refuses: it would silently lose data.
+const FILE = join(process.cwd(), ".local-db.json");
+type Local = Partial<{ [N in Name]: Record<string, Tables[N]> }>;
+function local(): Local {
+  if (process.env.VERCEL) throw new StoreError("Base de données non configurée");
+  return existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : {};
+}
+
+export async function list<N extends Name>(table: N): Promise<Tables[N][]> {
+  if (!client) return Object.values(local()[table] ?? {}) as Tables[N][];
+  const { data, error } = await client.from(table).select("data").order("updated_at", { ascending: false });
+  if (error) throw new StoreError(`Lecture impossible : ${error.message}`);
+  return data.map((r) => r.data as Tables[N]);
+}
+export async function get<N extends Name>(table: N, id: string): Promise<Tables[N] | null> {
+  if (!client) return ((local()[table] as Record<string, Tables[N]> | undefined)?.[id]) ?? null;
+  const { data, error } = await client.from(table).select("data").eq("id", id).maybeSingle();
+  if (error) throw new StoreError(`Lecture impossible : ${error.message}`);
+  return (data?.data as Tables[N]) ?? null;
+}
+export async function put<N extends Name>(table: N, row: Tables[N]): Promise<void> {
+  if (!client) {
+    const db = local() as Record<string, Record<string, unknown>>;
+    (db[table] ??= {})[row.id] = row;
+    return writeFileSync(FILE, JSON.stringify(db, null, 1));
+  }
+  const visit_id = "visitId" in row ? row.visitId : null;
+  const { error } = await client.from(table).upsert({ id: row.id, visit_id, data: row, updated_at: new Date().toISOString() });
+  if (error) throw new StoreError(`Enregistrement impossible : ${error.message}`);
+}
