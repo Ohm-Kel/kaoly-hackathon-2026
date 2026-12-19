@@ -99,16 +99,16 @@ export function CallScreen({ visit, onDone, onForm }: {
   const label = (ref: string) => catalogue.find((p) => p.ref === ref)?.label ?? ref;
 
   return <div className="grid gap-5">
-    <div className={cn("halo grid justify-items-center gap-5 rounded-3xl border border-line px-5 pb-5 text-center shadow-card", summary ? "pt-5" : "pt-9")}>
+    <div className={cn("relative z-0 grid justify-items-center gap-6 overflow-hidden px-2 text-center", summary ? "pb-0" : "-mx-4 px-6 pt-2 pb-4")}>
       <VoiceOrb state={orb} small={!!summary} />
       <div aria-live="polite" className="w-full">
-        {last?.role === "assistant" && !review && <p className="text-[1.375rem] leading-snug font-semibold tracking-[-0.015em] whitespace-pre-line wrap-anywhere">{last.text}</p>}
-        {last?.role === "assistant" && review && <p className="text-[1.375rem] font-semibold tracking-[-0.015em]">C'est bien ça ?</p>}
+        {last?.role === "assistant" && !review && <p className="text-[1.625rem] leading-tight font-semibold tracking-[-0.03em] whitespace-pre-line wrap-anywhere">{last.text}</p>}
+        {last?.role === "assistant" && review && <p className="text-[1.75rem] leading-tight font-semibold tracking-[-0.035em]">C'est bien ça ?</p>}
         {last?.role === "technician" && <p className="text-lg text-mute wrap-anywhere">« {last.text} »</p>}
-        {heard && <p className="mt-3 text-lg text-violet-ink wrap-anywhere">« {heard} »</p>}
+        {heard && <p className="mt-3 text-lg text-accent-ink wrap-anywhere">« {heard} »</p>}
       </div>
-      {voice && phase === "listening" && micOn && !review && <Button size="touch" className="w-full" onClick={() => mic.current?.stop()}>J'ai fini de parler</Button>}
-      {voice && phase === "waiting" && !review && <Button variant="primary" size="touch" className="w-full" onClick={hear}><Mic className="size-5" aria-hidden />Parler</Button>}
+      {voice && phase === "listening" && micOn && !review && <Round label="J'ai fini de parler" onClick={() => mic.current?.stop()}><span className="size-6 rounded-md bg-ink" /></Round>}
+      {voice && phase === "waiting" && !review && <Round go label="Parler" onClick={hear}><Mic className="size-8" strokeWidth={1.75} /></Round>}
     </div>
     {error && <Failure message={error} />}
     {phase === "failed" && <Button variant="primary" size="touch" onClick={() => retry.current()}>Réessayer</Button>}
@@ -116,7 +116,7 @@ export function CallScreen({ visit, onDone, onForm }: {
       <h2 className="text-lg font-semibold">Compte rendu à confirmer</h2>
       {facts && <ReportSummary report={facts} label={label} />}
       {!facts && <p className="whitespace-pre-line wrap-anywhere">{summary.text}</p>}
-      {(open || sendingReview) && <><Button variant="primary" size="touch" busy={!!sendingReview} onClick={() => answer.current("Oui, je confirme")}>Oui, je confirme</Button>
+      {(open || sendingReview) && <><Button variant="go" size="touch" className="min-h-15 text-lg" busy={!!sendingReview} onClick={() => answer.current("Oui, je confirme")}>Oui, je confirme</Button>
         {voice && phase === "waiting" && <Button size="touch" onClick={hear}><Mic className="size-5" aria-hidden />Corriger à voix haute</Button>}
         {voice && phase === "listening" && micOn && <Button size="touch" onClick={() => mic.current?.stop()}>J'ai fini de parler</Button>}</>}
       {facts && <Disclosure label="Texte lu par l'assistant"><p className="text-sm whitespace-pre-line text-mute wrap-anywhere">{summary.text}</p></Disclosure>}</section>}
@@ -126,11 +126,16 @@ export function CallScreen({ visit, onDone, onForm }: {
       <Button size="touch" onClick={() => answer.current("Je n'ai pas la référence")}>Aucune de celles-ci</Button></div>}
     {!voice && <p className="text-sm text-mute">Le micro n'est pas disponible ici. Réponds par écrit, c'est pareil.</p>}
     <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (open) answer.current(typed); }}>
-      <input className={cn(inputClass, "min-h-13 min-w-0 flex-1 rounded-xl sm:text-base!")} aria-label="Répondre par écrit" placeholder="Ou écris ta réponse" value={typed} maxLength={1000}
+      <input className={cn(inputClass, "min-h-13 min-w-0 flex-1 rounded-[1.625rem] px-5! sm:text-base!")} aria-label="Répondre par écrit" placeholder="Ou écris ta réponse" value={typed} maxLength={1000}
         onChange={(e) => { setTyped(e.target.value); if (phase === "listening") { mic.current?.cancel(); mic.current = null; setHeard(""); setPhase("waiting"); } }} />
       <Button type="submit" size="touch" aria-label="Envoyer" disabled={!open || !typed.trim()}><SendHorizontal className="size-5" aria-hidden /></Button></form>
-    {earlier.length > 0 && <Disclosure label="Début de la conversation"><ol className="grid gap-2 text-sm">{earlier.map((m, i) => <li key={i} className={cn("max-w-[88%] rounded-xl px-3 py-2 whitespace-pre-line wrap-anywhere", m.role === "assistant" ? "justify-self-start border border-line bg-card" : "justify-self-end bg-primary-soft")}>
+    {earlier.length > 0 && <Disclosure label="Début de la conversation"><ol className="grid gap-2 text-sm">{earlier.map((m, i) => <li key={i} className={cn("max-w-[88%] rounded-2xl px-3.5 py-2 whitespace-pre-line wrap-anywhere", m.role === "assistant" ? "justify-self-start border border-line bg-card" : "justify-self-end bg-accent-soft")}>
       <span className="sr-only">{m.role === "assistant" ? "Assistant : " : "Toi : "}</span>{m.text}</li>)}</ol></Disclosure>}
     <Button variant="ghost" size="touch" disabled={phase === "sending"} onClick={() => onForm(facts, messages)}><Keyboard className="size-5" aria-hidden />Remplir à la main</Button>
   </div>;
+}
+
+/** The big round control of the call: speak, or stop speaking. */
+function Round({ label, go, onClick, children }: { label: string; go?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return <button type="button" onClick={onClick} className="group grid justify-items-center gap-2.5 rounded-3xl px-4 py-1 font-medium"><span className={cn("grid size-20 place-items-center rounded-full ring-8 transition duration-150 group-active:scale-95 motion-reduce:transform-none", go ? "bg-accent-ink text-white ring-accent/20 group-hover:bg-[#3d4a33]" : "border border-line bg-card ring-white/60 group-hover:bg-hover")} aria-hidden>{children}</span>{label}</button>;
 }

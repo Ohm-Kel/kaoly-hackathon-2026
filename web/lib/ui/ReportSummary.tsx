@@ -9,7 +9,7 @@ export function ReportSummary({ report, label }: { report: ReportFacts; label: (
   const unsure = summary?.startsWith(UNSURE), checked = summary?.startsWith(CHECKED);
   const work = unsure ? summary!.slice(UNSURE.length) : checked ? summary!.slice(CHECKED.length) : summary;
   const alert = (text: string) => <span className="mt-0.5 flex items-start gap-1.5 font-medium text-bad-ink"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{text}</span>;
-  return <Facts items={[
+  return <Facts strong items={[
     ["Résultat", OUTCOME[outcome]],
     ["Temps sur place", minutes ? `${minutes} min` : "Non précisé"],
     ["Travail effectué", <>{work?.trim() || "Non précisé"}{unsure && alert("Pièce sans référence exacte, à vérifier au bureau")}
