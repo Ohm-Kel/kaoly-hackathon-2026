@@ -41,12 +41,12 @@ export default function Technician() {
       .then((r) => {
         const next = r.followUps[0];
         if (!live || !next) return;
-        if (autoCode && justEnded(next.slotEnd, `${today}T${time}`)) { setAuto(true); setOpen(next.visitId); setMode("phone"); setNotice(null); setSent(false); }
+        if (autoCode && (next.retry || justEnded(next.dueAt, `${today}T${time}`))) { setAuto(true); setOpen(next.visitId); setMode("phone"); setNotice(null); setSent(false); }
         else setRinging(next);
       }, (e) => live && setNotice(e.message));
     return () => { live = false; };
   }, [tech, today, time, reporting, ringing, calm, data, autoCode]);
-  useEffect(() => { // after a report, leave twenty seconds to read the confirmation before the next call
+  useEffect(() => { // after a report or a missed call, leave twenty seconds to read the message before the next call
     if (!calm) return;
     const t = setTimeout(() => setCalm(false), 20000);
     return () => clearTimeout(t);
@@ -74,6 +74,13 @@ export default function Technician() {
     try { await call("/api/follow-ups", { visitId: ringing.visitId, until }); setNotice(`Rappel prévu à ${until.slice(11)}.`); }
     catch (e) { setNotice((e as Error).message); }
     setRinging(null);
+  }
+  async function missed(visitId: string) { // the company's rules decide: call again later, or tell the office
+    try {
+      const r = await call<{ made: number; attempts: number; next: string | null }>("/api/calls/missed", { visitId, now: `${today}T${time}` });
+      setNotice(r.next ? `Pas de compte rendu. Appel ${r.made} sur ${r.attempts}, prochain essai à ${r.next.slice(11)}.` : `Pas de compte rendu après ${r.made} appel${r.made > 1 ? "s" : ""} : le bureau est prévenu.`);
+      setCalm(true); setMode(null); setOpen(null); setSent(false);
+    } catch (e) { setNotice((e as Error).message); }
   }
   const phone = useApi<{ available: boolean }>("/api/calls").data?.available;
   const ringPhone = (id: string) => { setAuto(false); setOpen(id); setMode("phone"); setRinging(null); setNotice(null); setSent(false); };
@@ -130,7 +137,7 @@ export default function Technician() {
         {visit.status !== "completed" && visit.status !== "cancelled" && <><Button variant="primary" size="touch" className="z-10 min-h-16 rounded-full! text-lg max-lg:sticky max-lg:bottom-[calc(var(--dock)+env(safe-area-inset-bottom))]" onClick={() => start(visit.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button><div className="-mt-2 grid gap-2.5">
           <Button size="touch" onClick={() => { setStarted(null); setMode("form"); }}><PencilLine className="size-5" aria-hidden />Remplir à la main</Button>
           {phone && <Button variant="ghost" size="touch" onClick={() => ringPhone(visit.id)}><PhoneIncoming className="size-5" aria-hidden />Recevoir l'appel au téléphone</Button>}</div></>}</>
-      : mode === "phone" ? <PhoneScreen key={visit.id} visit={visit} autoCode={auto ? autoCode : null} onScreen={() => start(visit.id)} onDone={() => { setMode(null); setOpen(null); setCalm(true); setSent(true); reload(); setNotice("Compte rendu envoyé au bureau. Bonne route !"); }} />
+      : mode === "phone" ? <PhoneScreen key={visit.id} visit={visit} autoCode={auto ? autoCode : null} onScreen={() => start(visit.id)} onMissed={() => missed(visit.id)} onDone={() => { setMode(null); setOpen(null); setCalm(true); setSent(true); reload(); setNotice("Compte rendu envoyé au bureau. Bonne route !"); }} />
       : mode === "call" ? <CallScreen visit={visit} onDone={finished} onForm={(facts, transcript) => {
           setStarted(facts && { ...facts, id: "", visitId: visit.id, source: "voice", transcript, createdAt: "" }); setMode("form"); }} />
       : <ReportForm visit={visit} initial={started} onDone={finished} />}

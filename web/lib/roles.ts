@@ -12,8 +12,9 @@ export const ROLES: Record<Role, { label: string; text: string; home: string; pa
   bureau: { label: "Bureau", text: "Factures et devis à valider", home: "/bureau", pages: ["/bureau", "/connexions"],
     api: ["/api/documents", "/api/reports", "/api/visits", "/api/connexions"] },
 };
-/** Open without signing in: signing in itself, the parts list, the phone operator, and the API, which has its own keys. */
-export const PUBLIC_API = ["/api/connexion", "/api/catalogue", "/api/calls/voice", "/api/calls/status", "/api/demo/reset", "/api/v1"];
+/** Open without signing in: signing in itself, the parts list, the phone operator, the API, which has its own keys,
+ *  the customer's link, which is signed, and the daily job, which has its own secret. */
+export const PUBLIC_API = ["/api/connexion", "/api/catalogue", "/api/calls/voice", "/api/calls/status", "/api/demo/reset", "/api/v1", "/api/client", "/api/cron"];
 export const PAGES = ["/lundi", "/regulation", "/technicien", "/bureau", "/connexions"];
 
 const under = (path: string, roots: string[]) => roots.some((r) => path === r || path.startsWith(`${r}/`));

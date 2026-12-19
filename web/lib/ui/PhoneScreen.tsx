@@ -10,7 +10,7 @@ const STATE: Record<PhoneCall["state"], string> = {
   unanswered: "Pas de réponse", failed: "L'appel n'a pas pu partir", incomplete: "Appel terminé sans compte rendu",
 };
 /** Starts a real call and shows the conversation as it happens. */
-export function PhoneScreen({ visit, autoCode = null, onDone, onScreen }: { visit: Visit; autoCode?: string | null; onDone: () => void; onScreen: () => void }) {
+export function PhoneScreen({ visit, autoCode = null, onDone, onScreen, onMissed }: { onMissed?: () => void; visit: Visit; autoCode?: string | null; onDone: () => void; onScreen: () => void }) {
   const [code, setCode] = useState(autoCode ?? "");
   const [id, setId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +20,10 @@ export function PhoneScreen({ visit, autoCode = null, onDone, onScreen }: { visi
   const call = id && data?.call.id === id ? data.call : null;
   const ended = call !== null && call.state !== "calling" && call.state !== "talking";
   const end = useRef<HTMLLIElement>(null);
+  const missed = autoCode !== null && (call?.state === "unanswered" || call?.state === "incomplete");
   useEffect(() => { if (ended) setOver(true); }, [ended]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (missed) onMissed?.(); }, [missed]);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [call?.messages.length]);
   const dialled = useRef(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps

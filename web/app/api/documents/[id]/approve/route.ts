@@ -1,6 +1,9 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { fail, handle } from "@/lib/api";
 import { decideDraft, get, put } from "@/lib/db/store";
+import { pastVisit } from "@/lib/intelligence/lundi";
+import { mailClient } from "@/lib/mail";
 import { euros } from "@/lib/ui/labels";
 import { sessionOf } from "@/lib/session";
 import { getVisit, setStatus } from "@/lib/db/visits";
@@ -37,5 +40,9 @@ export const POST = (req: Request, ctx: { params: Promise<{ id: string }> }) => 
   if (!(await decideDraft(draft, updated))) return fail("Ce document a déjà été traité ou vient de changer", 409);
   await put("approvals", { id: crypto.randomUUID(), targetId: draft.id, target: "draft", decision, role, note: note ?? null, createdAt: at });
   if (decision === "approved" && draft.kind === "invoice" && (await getVisit(draft.visitId))) await setStatus(draft.visitId, "completed");
+  if (decision === "approved") {
+    const customer = (await getVisit(draft.visitId) ?? pastVisit(draft.visitId))?.customer.name;
+    if (customer) after(() => mailClient(updated, customer)); // the customer's copy, once the answer has gone out
+  }
   return Response.json({ draft: updated });
 });

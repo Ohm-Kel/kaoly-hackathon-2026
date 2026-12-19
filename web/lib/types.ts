@@ -66,12 +66,14 @@ export interface Draft {
   level: Level;
   status: "pending" | "approved" | "rejected";
   decidedBy: string | null; decidedAt: string | null; createdAt: string;
+  clientAnswer?: "accepted" | "declined"; clientAnswerAt?: string; // the customer's reply to an approved quote
 }
 export interface Approval {
   id: string; targetId: string; target: "draft" | "recommendation";
   decision: "approved" | "rejected"; role: string; note: string | null; createdAt: string;
 }
-export interface FollowUp { visitId: string; technicianId: string; customer: string; slotEnd: string }
+/** retry: the assistant already called and got no report. dueAt: when the first call is due, by the company's rules. */
+export interface FollowUp { retry: boolean; dueAt: string; visitId: string; technicianId: string; customer: string; slotEnd: string }
 export interface ApiError { error: string }
 /** A real phone call asking for a missing report. Kept with the follow-ups. */
 export interface PhoneCall {
@@ -81,6 +83,9 @@ export interface PhoneCall {
   ready?: string; // an answer that took too long for the operator and is fetched a moment later
 }
 /** Remembers that the office was told by email, to keep the number of messages low. */
+/** When to call, remind and escalate. Chosen by the company. Minutes for calls, hours for approvals. */
+export interface Rules { callDelay: number; attempts: number; gap: number; remindAfter: number; escalateAfter: number }
+export interface RulesRow extends Rules { id: string; visitId: string; kind: "rules" }
 /** Lets another system use our API. The key itself is never stored, only its fingerprint (in the id). */
 export interface ApiKey { id: string; visitId: string; kind: "key"; name: string; hint: string; createdAt: string }
 export interface MailNotice { id: string; visitId: string; kind: "mail"; sentAt: string }

@@ -4,8 +4,9 @@ import visits from "@/data/visits.json";
 import { checkVisit } from "./connect";
 import { buildDrafts } from "./pricing/drafts";
 import { mayOpen } from "./roles";
-import { seal, unseal } from "./session";
-import type { Report, Visit } from "./types";
+import { clientToken, readClientToken, seal, unseal } from "./session";
+import { dueReminders, DEFAULTS, plusMinutes } from "./rules";
+import type { Draft, Report, Visit } from "./types";
 import { isoDate, parse } from "./ui/csv";
 
 test("a session cannot be forged or altered", () => {
@@ -39,4 +40,20 @@ test("files from Paris and Lyon are both read", () => {
   assert.deepEqual(parse('a,b\r\n"x, ""y""",2\n'), [["a", "b"], ['x, "y"', "2"], []]);
   assert.deepEqual(parse("Code;Pièce\n411;P")[1], ["411", "P"]);
   assert.deepEqual(["01/12/2026", "1/12/26", "2026-12-01", "31/02/2026", "demain"].map(isoDate), ["2026-12-01", "2026-12-01", "2026-12-01", null, null]);
+});
+test("reminders go to the office first, then to the president, until someone decides", () => {
+  const now = Date.parse("2026-12-19T08:00:00Z"), doc = (hours: number, more: Partial<Draft> = {}) => ({ draft: { id: String(hours), status: "pending", checks: [], createdAt: new Date(now - hours * 3.6e6).toISOString(), ...more } as unknown as Draft });
+  const sign = { checks: [{ level: "orange" as const, text: "À signer par la présidente : 24 000 € HT" }] };
+  const docs = [doc(2), doc(25), doc(50), doc(60, { status: "approved" }), doc(26, sign), doc(3, sign)], ids = (d: typeof docs) => d.map((x) => x.draft.id).join();
+  const due = dueReminders(docs, DEFAULTS, now);
+  assert.equal(ids(due.bureau), "25,50"); assert.equal(ids(due.direction), "50,26");
+  const asked = dueReminders(docs, DEFAULTS, now, false);
+  assert.equal(ids(asked.bureau), "2,25,50"); assert.equal(ids(asked.direction), "50,26,3");
+});
+test("a customer link opens one document only, and is not a session", () => {
+  const t = clientToken("DEV-1");
+  assert.equal(readClientToken(t), "DEV-1");
+  assert.equal(readClientToken(`${Buffer.from("DEV-2").toString("base64url")}.${t.split(".")[1]}`), null);
+  assert.equal(unseal(t), null);
+  assert.equal(plusMinutes("2026-12-01T15:45", 30), "2026-12-01T16:15"); assert.equal(plusMinutes("2026-12-01T23:50", 30), "2026-12-01T23:59");
 });

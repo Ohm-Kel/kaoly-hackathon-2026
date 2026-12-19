@@ -8,5 +8,5 @@ export const GET = (req: Request) => handle(async () => {
   const status = new URL(req.url).searchParams.get("status") ?? "approved";
   if (!["approved", "pending", "rejected"].includes(status)) return fail("status : approved, pending ou rejected", 400);
   return Response.json({ documents: (await documents()).filter((d) => d.draft.status === status).map(({ draft, visit }) => ({
-    id: draft.id, kind: draft.kind, visitId: draft.visitId, client: visit && { id: visit.customer.id, name: visit.customer.name }, lines: draft.lines, totalHT: draft.totalHT, status: draft.status, decidedBy: draft.decidedBy, decidedAt: draft.decidedAt })) });
+    id: draft.id, kind: draft.kind, visitId: draft.visitId, client: visit && { id: visit.customer.id, name: visit.customer.name }, lines: draft.lines, totalHT: draft.totalHT, status: draft.status, decidedBy: draft.decidedBy, decidedAt: draft.decidedAt, clientAnswer: draft.clientAnswer ?? null })) });
 });
