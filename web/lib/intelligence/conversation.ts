@@ -79,7 +79,7 @@ function recap(report: ReportFacts) {
 }
 
 // Plain agreement only: one extra word ("oui, mais deux heures") and the summary is read again.
-const agrees = /^(?!merci[.! ]*$)(?:(?:oui|ouais|ok|d['’]accord|exactement|correct|parfait|tout à fait|c['’]est (?:ça|correct|exact|bon)|je confirme|merci)(?:[,.! ]+|$))+$/iu;
+export const agrees = /^(?!merci[.! ]*$)(?:(?:oui|ouais|ok|d['’]accord|exactement|correct|parfait|tout à fait|c['’]est (?:ça|correct|exact|bon)|je confirme|merci)(?:[,.! ]+|$))+$/iu;
 
 const fitting = /rempla|chang|mont[ée]|install|\bpos[ée]|\bmis\b|pièce|neu(?:f|ve)|[A-Z]+-[A-Z0-9]+-\d+/iu;
 

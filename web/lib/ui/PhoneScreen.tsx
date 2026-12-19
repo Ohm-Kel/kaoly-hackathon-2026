@@ -10,13 +10,13 @@ const STATE: Record<PhoneCall["state"], string> = {
   unanswered: "Pas de réponse", failed: "L'appel n'a pas pu partir", incomplete: "Appel terminé sans compte rendu",
 };
 /** Starts a real call and shows the conversation as it happens. */
-export function PhoneScreen({ visit, autoCode = null, onDone, onScreen, onMissed, onCode, free = false }: { free?: boolean; onCode?: (code: string) => void; onMissed?: () => void; visit: Visit; autoCode?: string | null; onDone: () => void; onScreen: () => void }) {
+export function PhoneScreen({ visit, autoCode = null, onDone, onScreen, onMissed, onCode, link, free = false }: { link?: string; free?: boolean; onCode?: (code: string) => void; onMissed?: () => void; visit: Pick<Visit, "id">; autoCode?: string | null; onDone: () => void; onScreen: () => void }) {
   const [code, setCode] = useState(autoCode ?? "");
   const [id, setId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
-  const { data, error: lost } = useApi<{ call: PhoneCall }>(id ? `/api/calls/${id}` : null, over ? 0 : 1500);
+  const { data, error: lost } = useApi<{ call: PhoneCall }>(id ? (link ? `${link}?call=${id}` : `/api/calls/${id}`) : null, over ? 0 : 1500);
   const call = id && data?.call.id === id ? data.call : null;
   const ended = call !== null && call.state !== "calling" && call.state !== "talking";
   const end = useRef<HTMLLIElement>(null);
@@ -32,14 +32,14 @@ export function PhoneScreen({ visit, autoCode = null, onDone, onScreen, onMissed
   useEffect(() => { if (autoCode !== null && !dialled.current) { dialled.current = true; start(); } }, []);
   async function start() {
     setBusy(true); setError(null); setOver(false);
-    try { setId((await api<{ call: PhoneCall }>("/api/calls", { visitId: visit.id, code })).call.id); if (!free) kept.current = code.trim(); }
+    try { setId((await api<{ call: PhoneCall }>(link ?? "/api/calls", link ? { do: "call", with: {} } : { visitId: visit.id, code })).call.id); if (!free) kept.current = code.trim(); }
     catch (e) { setId(null); setError((e as Error).message); } finally { setBusy(false); }
   }
   const state = call?.state ?? "calling";
   const Icon = state === "calling" ? Phone : state === "talking" ? InCall : state === "done" ? Check : PhoneOff;
   return <div className="grid gap-5">
     {((!id && !(autoCode !== null && busy)) || (ended && call.state !== "done")) && <form className={cn(cardClass, "grid gap-4 p-4")} onSubmit={(e) => { e.preventDefault(); start(); }}>
-      <p>L'assistant appelle le téléphone de démonstration de l'équipe. Aucun numéro du fichier Brévane n'est appelé.</p>
+      <p>L'assistant appelle le téléphone de démonstration de l'équipe. Aucun numéro {link ? "saisi dans l'espace" : "du fichier Brévane"} n'est appelé.</p>
       {!free && <Field label="Code de l'équipe"><input className={cn(inputClass, "min-h-12 sm:text-base!")} inputMode="numeric" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field>}
       <Button type="submit" variant="primary" size="touch" busy={busy} disabled={!free && !code.trim()}>{busy ? "Numérotation…" : id ? "Rappeler" : "Appeler"}</Button></form>}
     {(id || (autoCode !== null && busy)) && <div className="flex items-center gap-4 glass rounded-3xl p-5" role="status">

@@ -1,7 +1,7 @@
 "use client";
 import { Keyboard, Mic, SendHorizontal } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ConversationReply, Draft, Message, Report, ReportFacts, Visit } from "../types";
+import type { ConversationReply, Draft, Item, Message, Report, ReportFacts, Visit } from "../types";
 import { call, useApi } from "./api";
 import { Button, cardClass, cn, Disclosure, Failure, inputClass } from "./kit";
 import { ReportSummary } from "./ReportSummary";
@@ -12,11 +12,12 @@ type Phase = "thinking" | "speaking" | "listening" | "waiting" | "sending" | "fa
 const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
 /** The spoken report. Typing works at any moment, and the tap form is always one button away. */
-export function CallScreen({ visit, onDone, onForm }: {
-  visit: Visit; onDone: (r: { report: Report; drafts: Draft[] }) => void;
+export function CallScreen({ visit, link, onDone, onForm }: {
+  link?: { route: string; items: Item[] }; // another company: its own address and price list
+  visit: Pick<Visit, "id" | "equipment" | "expectedPart">; onDone: (r: { report: Report; drafts: Draft[] }) => void;
   onForm: (facts: ReportFacts | null, transcript: Message[]) => void;
 }) {
-  const catalogue = useApi<{ parts: { ref: string; label: string }[] }>("/api/catalogue").data?.parts ?? [];
+  const catalogue = useApi<{ parts: { ref: string; label: string }[] }>(link ? null : "/api/catalogue").data?.parts ?? link?.items ?? [], route = link?.route;
   const [messages, setMessages] = useState<Message[]>([]);
   const [phase, setPhase] = useState<Phase>("thinking");
   const [heard, setHeard] = useState("");
@@ -39,10 +40,11 @@ export function CallScreen({ visit, onDone, onForm }: {
     retry.current = () => submit(report, transcript, id);
     try {
       const { outcome, minutes, parts, observations, summary } = report;
-      const saved = await call<{ report: Report; drafts: Draft[] }>("/api/reports", { visitId: visit.id, source: "voice", outcome, minutes, parts, observations, summary, transcript: transcript.slice(-60) });
+      const saved = route ? await call<{ report: Report; drafts: Draft[] }>(route, { do: "send", with: { outcome, minutes, items: parts.map(({ ref, qty }) => ({ ref, qty })), unlisted: observations, text: summary, transcript: transcript.slice(-60) } })
+        : await call<{ report: Report; drafts: Draft[] }>("/api/reports", { visitId: visit.id, source: "voice", outcome, minutes, parts, observations, summary, transcript: transcript.slice(-60) });
       if (turn.current === id) done.current(saved);
     } catch (e) { if (turn.current === id) { setError((e as Error).message); setPhase("failed"); } }
-  }, [visit.id]);
+  }, [visit.id, route]);
 
   const answer = useRef<(text: string) => void>(() => {});
   const hear = useCallback(() => {
@@ -63,14 +65,14 @@ export function CallScreen({ visit, onDone, onForm }: {
     quiet(); setMessages(history); setHeard(""); setError(null); setPhase("thinking");
     retry.current = () => ask(history);
     try {
-      const r = await call<ConversationReply>("/api/conversation", { visitId: visit.id, messages: history });
+      const r = await (route ? call<ConversationReply>(route, { do: "talk", with: { messages: history } }) : call<ConversationReply>("/api/conversation", { visitId: visit.id, messages: history }));
       if (turn.current !== id) return;
       const next: Message[] = [...history, { role: "assistant", text: r.reply }];
       setMessages(next); setFacts(r.report); setPhase("speaking");
       if (r.done && r.report) return submit(r.report, next, id); // confirmed: saved at once, not after a goodbye that may be cut short
       hush.current = speak(r.reply, () => { if (turn.current === id) hear(); });
     } catch (e) { if (turn.current === id) { setError((e as Error).message); setPhase("failed"); } }
-  }, [visit.id, hear, submit]);
+  }, [visit.id, route, hear, submit]);
 
   answer.current = (text) => { const t = text.trim(); if (t) { setTyped(""); ask([...messages, { role: "technician", text: t }]); } };
   useEffect(() => { ask([]); return () => { turn.current++; quiet(); }; }, [ask]);

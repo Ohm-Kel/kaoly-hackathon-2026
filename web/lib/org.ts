@@ -11,8 +11,10 @@ import { mailCompanyClient, mailCompanyOffice, mailCompanyReminder } from "./mai
 import { billedHours, duration } from "./pricing/engine";
 import { AccessError, clientToken, reportToken, sessionOf } from "./session";
 import { DEFAULTS, dueReminders } from "./rules";
-import type { Check, Client, ClientRow, Company, CompanyInfo, Draft, Item, Job, JobDoc, JobReport, JobRow, Tech, TechRow } from "./types";
-import { euros } from "./ui/labels";
+import { agrees } from "./intelligence/conversation";
+import { readDictation } from "./intelligence/dictation";
+import type { Check, Client, ClientRow, Company, CompanyInfo, ConversationReply, Draft, Item, Job, JobDoc, JobReport, JobRow, Message, ReportFacts, Tech, TechRow } from "./types";
+import { euros, OUTCOME } from "./ui/labels";
 const scrypt = promisify(scryptCallback) as (p: string, salt: string, n: number) => Promise<Buffer>;
 const MAX = { clients: 300, techs: 40, jobs: 400 };
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -138,7 +140,8 @@ export async function saveSettings(id: string, json: unknown) {
 
 /* ---------- Report, price, approval ---------- */
 export const JobReportBody = z.object({ outcome: z.enum(["repaired", "part_needed", "replace", "not_finished", "client_absent", "unresolved"]), minutes: z.number().int().min(1).max(1440).nullable().default(null),
-  items: z.array(z.object({ ref: z.string().max(60), qty: z.number().int().min(1).max(50).default(1) })).max(20).default([]), unlisted: text(200), text: text(2000) });
+  items: z.array(z.object({ ref: z.string().max(60), qty: z.number().int().min(1).max(50).default(1) })).max(20).default([]), unlisted: text(200), text: text(2000),
+  transcript: z.array(z.object({ role: z.enum(["assistant", "technician"]), text: z.string().max(4000) })).max(60).optional() });
 /** Fixed rules and the company's own prices. No AI here. */
 export function priceJob(c: Pick<CompanyInfo, "hour" | "travel" | "items">, r: Omit<JobReport, "createdAt">, subject: string): JobDoc[] {
   if (r.outcome === "not_finished") return [];
@@ -155,7 +158,7 @@ export function priceJob(c: Pick<CompanyInfo, "hour" | "travel" | "items">, r: O
   return docs;
 }
 export async function saveJobReport(id: string, json: unknown) {
-  const b = JobReportBody.parse(json), { company, job, client } = await loadJob(id);
+  const b = JobReportBody.parse(json), { company, job, client, tech } = await loadJob(id);
   if (job.docs.some((d) => d.status === "approved")) throw new ReportError(409, "Un document de cette visite est déjà validé");
   const idle = b.outcome === "client_absent" || b.outcome === "not_finished";
   if (!idle && !b.minutes) throw new ReportError(422, "Le temps sur place manque");
@@ -164,7 +167,7 @@ export async function saveJobReport(id: string, json: unknown) {
   const report: JobReport = { ...b, ...(idle && { minutes: null, items: [] }), createdAt: new Date().toISOString() };
   const next: JobRow = { ...job, report, docs: priceJob(company, report, job.subject) };
   if (!(await swap(job, next))) throw new ReportError(409, "Cette visite vient de changer. Réessayez");
-  after(() => mailCompanyOffice(company, next, client));
+  after(() => mailCompanyOffice(company, next, client, tech?.name ?? "Technicien"));
   return next;
 }
 export const Decision = z.object({ visit: z.string(), key: z.enum(["facture", "devis"]), decision: z.enum(["approved", "rejected"]), totalHT: z.number().positive().max(1_000_000).transform(cents).nullish() });
@@ -208,10 +211,36 @@ export async function reportPage(id: string) {
 /** Counts the AI readings of one visit, so that a shared link cannot be used without end. */
 export async function countReading(id: string): Promise<Item[]> {
   const { company, job } = await loadJob(id);
-  if (job.reads >= 15) throw new ReportError(429, "L'assistant a déjà beaucoup lu pour cette visite : remplissez les champs à la main");
+  if (job.reads >= 60) throw new ReportError(429, "L'assistant a déjà beaucoup lu pour cette visite : remplissez les champs à la main");
   await swap(job, { ...job, reads: job.reads + 1 });
   return company.items;
 }
+/** One turn of the spoken report of a company's technician. The questions are fixed; the AI only reads the answers, and the company's own price list is the only one it knows. */
+export async function converseJob(id: string, messages: Message[]): Promise<ConversationReply> {
+  const { company, job, client } = await loadJob(id);
+  if (!messages.length) return { reply: `Bonjour, ici l'assistant de ${company.name}. Ta visite chez ${client.name} est terminée ?`, done: false, report: null };
+  const before = messages.at(-2)?.text ?? "", sure = before.startsWith("Bilan") && agrees.test(messages.at(-1)!.text), heard = sure ? messages.slice(0, -2) : messages;
+  const items = await countReading(id), asked = (q: string) => messages.some((m) => m.role === "assistant" && m.text === q);
+  const read = () => readDictation(heard.map((m) => `${m.role === "assistant" ? "Assistant" : "Technicien"} : ${m.text}`).join("\n").slice(-6000), job.subject, items);
+  let last: { reply: string; report: ReportFacts } | null = null;
+  for (let attempt = 0; attempt < (sure ? 3 : 1); attempt++) {
+    const r = await read();
+    if (!r) throw new ReportError(502, "L'assistant ne répond pas. Réessayez, ou remplissez à la main");
+    const ask = (reply: string) => ({ reply, done: false, report: null });
+    if (!r.outcome) { if (sure) continue; return ask(asked(QUESTIONS.outcome) ? QUESTIONS.again : QUESTIONS.outcome); }
+    const idle = r.outcome === "client_absent" || r.outcome === "not_finished";
+    if (!idle && !r.minutes) { if (sure) continue; return ask(QUESTIONS.minutes); }
+    if (!idle && !r.items.length && !r.unlisted && !asked(QUESTIONS.items)) { if (sure) continue; return ask(QUESTIONS.items); }
+    const report: ReportFacts = { outcome: r.outcome, minutes: idle ? null : r.minutes, parts: idle ? [] : r.items.map((i) => ({ ...i, certain: true })), observations: idle ? null : r.unlisted, summary: heard.filter((m) => m.role === "technician").map((m) => m.text).join(" ").slice(0, 600) };
+    const reply = [`Bilan — ${OUTCOME[report.outcome]}.`, report.minutes !== null && `Durée — ${report.minutes} min`, ...report.parts.map((p) => `${items.find((i) => i.ref === p.ref)!.label} × ${p.qty}`), report.observations && `Hors liste — ${report.observations}`, "Tu confirmes ce compte rendu ?"].filter(Boolean).join("\n");
+    if (sure && reply === before) return { reply: "Merci, c'est noté.", done: true, report };
+    last = { reply, report };
+  }
+  return last ? { ...last, done: false } : { reply: QUESTIONS.again, done: false, report: null };
+}
+const QUESTIONS = { outcome: "Quel est le résultat : réparé, pièce manquante, ou appareil à remplacer ?", minutes: "Combien de temps es-tu resté sur place ?", items: "As-tu posé une pièce ou une fourniture ?", again: "Je n'ai pas bien compris. C'est réparé, ou il reste quelque chose à faire ?" };
+/** What the technician confirmed on the phone becomes the report of the visit. */
+export const saveTalk = (id: string, f: ReportFacts, transcript: Message[]) => saveJobReport(id, { outcome: f.outcome, minutes: f.minutes, items: f.parts.map(({ ref, qty }) => ({ ref, qty })), unlisted: f.observations, text: f.summary, transcript });
 const splitDoc = (id: string) => { const [job, key] = id.split("#"); return { job, key }; };
 export async function clientDocument(id: string) {
   const { job: jid, key } = splitDoc(id), { company, job, client } = await loadJob(jid), doc = job.docs.find((d) => d.key === key && d.status === "approved");

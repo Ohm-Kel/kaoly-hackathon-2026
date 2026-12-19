@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { expectedEnd } from "./durations";
 import test from "node:test";
 import { toCsv } from "./accounting";
+import { pdf } from "./pdf";
 import visits from "@/data/visits.json";
 import { checkVisit } from "./connect";
 import { buildDrafts } from "./pricing/drafts";
@@ -71,4 +72,11 @@ test("the accounting file opens in Excel and never runs a customer's name", () =
   assert.ok(file.startsWith("\uFEFF") && rows.length === 3 && rows.every((r) => r.length === 9));
   assert.deepEqual(rows[1], ["D1", "Facture", "02/12/2026", "C1", `'=HYPERLINK("x"); fin`, "V1", "Déplacement, Main-d'œuvre", "1140,50", ""]);
   assert.equal(rows[2][7], "");
+});
+test("the file joined to the office email is a sound PDF, even with a very long conversation", () => {
+  const file = pdf(Array.from({ length: 200 }, (_, i) => ({ text: `Ligne ${i} (œuvre) \\ 12,50 € ${"mot ".repeat(40)}`, right: "12,50 €" }))).toString("latin1");
+  assert.ok(file.startsWith("%PDF-") && (file.match(/\/Type \/Page /g) ?? []).length > 5);
+  const table = Number(file.match(/startxref\n(\d+)/)![1]);
+  assert.equal(file.slice(table, table + 4), "xref");
+  [...file.slice(table).matchAll(/^(\d{10}) 00000 n/gm)].forEach((m, i) => assert.ok(file.slice(Number(m[1])).startsWith(`${i + 1} 0 obj`)));
 });
