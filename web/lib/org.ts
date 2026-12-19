@@ -228,7 +228,7 @@ export async function companyVisits(id: string) {
   return view(await load(id)).map((j) => ({ id: j.ref, date: j.date, slot: j.slot, subject: j.subject, client: { id: j.clientRef, name: j.client }, technician: { id: j.techRef, name: j.tech }, ...j.advice, reported: j.report !== null, reportLink: j.reportLink }));
 }
 export async function companyDocuments(id: string, status: string) {
-  return view(await load(id)).flatMap((j) => j.docs.filter((d) => d.status === status).map((d) => ({ id: `${j.ref}-${d.key}`, kind: d.key === "facture" ? "invoice" : "quote", visitId: j.ref, client: { id: j.clientRef, name: j.client }, lines: d.lines, totalHT: d.totalHT, status: d.status, decidedAt: d.decidedAt, clientAnswer: d.clientAnswer ?? null })));
+  return view(await load(id)).flatMap((j) => j.docs.filter((d) => d.status === status).map((d) => ({ id: `${j.ref}-${d.key}`, kind: d.key === "facture" ? "invoice" as const : "quote" as const, visitId: j.ref, client: { id: j.clientRef, name: j.client }, lines: d.lines, totalHT: d.totalHT, status: d.status, decidedAt: d.decidedAt, clientAnswer: d.clientAnswer ?? null })));
 }
 const CheckBody = z.object({ client: z.string(), subject: z.string().trim().min(1).max(120), date: z.iso.date() });
 export async function checkForCompany(id: string, json: unknown) {
