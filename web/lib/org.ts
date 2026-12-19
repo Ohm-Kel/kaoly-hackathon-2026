@@ -9,7 +9,7 @@ import { ReportError } from "./db/reports";
 import { companies, get, listOf, putAll, swap } from "./db/store";
 import { mailCompanyClient, mailCompanyOffice, mailCompanyReminder } from "./mail";
 import { billedHours, duration } from "./pricing/engine";
-import { AccessError, clientToken, reportToken, sessionOf } from "./session";
+import { AccessError, brevanePassword, clientToken, reportToken, sessionOf } from "./session";
 import { DEFAULTS, dueReminders } from "./rules";
 import { agrees } from "./intelligence/conversation";
 import { readDictation } from "./intelligence/dictation";
@@ -23,9 +23,8 @@ const money = (max: number) => z.number().min(0).max(max).transform(cents);
 /* ---------- Accounts ---------- */
 const slug = (name: string) => plain(name).replace(/ /g, "-").slice(0, 50);
 const idOf = (name: string) => `ORG-${slug(name)}`;
+const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 const isBrevane = (name: string) => /^brevane(-|$)/.test(slug(name));
-/** Brévane's account is part of the demonstration: its password is shown on the sign-in page. */
-export const DEMO_PASSWORD = "brevane-2026";
 const Name = z.string().trim().min(2, "le nom de l'entreprise manque").max(60);
 const Sites = z.array(z.string().trim().min(1).max(40)).max(10).transform((s) => s.length ? [...new Set(s)] : ["Siège"]);
 const contact = z.email("adresse e-mail incorrecte").max(120);
@@ -40,7 +39,7 @@ export async function createCompany(b: z.infer<typeof SignUp>): Promise<Company>
 /** null means Brévane. The same message for a wrong name and a wrong password. */
 export async function logIn(name: string, password: string): Promise<Company | null> {
   const wrong = new AccessError(401, "Nom d'entreprise ou mot de passe incorrect");
-  if (isBrevane(name)) { if (password === DEMO_PASSWORD) return null; throw wrong; }
+  if (isBrevane(name)) { if (same(password, brevanePassword())) return null; throw wrong; }
   const row = await get("follow_ups", idOf(name)), company = row && "kind" in row && row.kind === "org" ? row : null;
   const hash = await scrypt(password, company?.salt ?? "none", 32);
   if (!company) throw wrong;

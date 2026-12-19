@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { fail, handle } from "@/lib/api";
 import { getVisits, SNAPSHOT_DATE } from "@/lib/db/visits";
-import { seal, sessionCookie, sessionOf } from "@/lib/session";
+import { AccessError, deviceCookie, knowsBrevane, seal, sessionCookie, sessionOf } from "@/lib/session";
 import type { Session } from "@/lib/roles";
 export const dynamic = "force-dynamic";
 
@@ -11,9 +11,12 @@ async function technicians() {
   return [...new Map(today.map((v) => [v.technician.id, { id: v.technician.id, name: v.technician.name, branch: v.branch }])).values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export const GET = (req: Request) => handle(async () => Response.json({ session: sessionOf(req), technicians: await technicians() }));
+const guard = (req: Request) => { if (!knowsBrevane(req)) throw new AccessError(401, "Connectez-vous d'abord avec le compte Brévane"); };
+const cookies = (...values: string[]) => { const h = new Headers(); for (const v of values) h.append("set-cookie", v); return h; };
+export const GET = (req: Request) => handle(async () => { guard(req); return Response.json({ session: sessionOf(req), technicians: await technicians() }); });
 const Body = z.object({ role: z.enum(["direction", "regulation", "technicien", "bureau"]), technicianId: z.string().max(20).optional() });
 export const POST = (req: Request) => handle(async () => {
+  guard(req);
   const { role, technicianId } = Body.parse(await req.json());
   const session: Session = { role };
   if (role === "technicien") {
@@ -21,6 +24,6 @@ export const POST = (req: Request) => handle(async () => {
     if (!who) return fail("Choisissez votre nom dans la liste", 422);
     Object.assign(session, { technicianId: who.id, name: who.name });
   }
-  return Response.json({ session }, { headers: { "set-cookie": sessionCookie(seal(session)) } });
+  return Response.json({ session }, { headers: cookies(sessionCookie(seal(session)), deviceCookie()) });
 });
-export const DELETE = () => handle(async () => Response.json({ session: null }, { headers: { "set-cookie": sessionCookie("", 0) } }));
+export const DELETE = () => handle(async () => Response.json({ session: null }, { headers: cookies(sessionCookie("", 0), deviceCookie(true)) }));

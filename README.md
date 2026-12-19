@@ -7,7 +7,7 @@
 |---|---|
 | **Team** | Premier Passage |
 | **Builders** | Ernest ([@ernestyaw](https://github.com/ernestyaw)) · Semanu ([@Ohm-Kel](https://github.com/Ohm-Kel)) |
-| **Live app** | **[premier-passage.vercel.app](https://premier-passage.vercel.app)** (one click to enter, no password, nothing to install) |
+| **Live app** | **[premier-passage.vercel.app](https://premier-passage.vercel.app)** — demo sign-in: company **Brévane**, password **brevane-2026**, asked once per device |
 | **Demo video** | **[premier-passage.vercel.app/demo](https://premier-passage.vercel.app/demo)** (recorded on the live app) |
 | **AI orchestration charts** | [How the product uses AI](#how-the-product-uses-ai) · [How we built it with AI](#how-we-built-it-with-ai) |
 
@@ -196,7 +196,7 @@ The full record, including the figures we withdrew, is in [notes/ai-workflow-log
 
 - The app uses the company's export of 1 December 2026, with a simulated clock. Stock is a file, not a physical count.
 - Half of the return visits looking already done is unusually high, and may come from how the fictional data was generated. The app therefore asks for a phone call and cancels nothing by itself.
-- Brévane's demo accounts open in one click, so that judges can try every role. A company account has one password for the whole office, with no password reset yet.
+- Brévane's demo password is shown on the home page, so that judges can try every role. After that the device stays signed in for 90 days. Setting `BREVANE_PASSWORD` replaces it with a private one, and signs every device out. A company account has one password for the whole office, with no password reset yet.
 - For the other companies, the automatic phone call and the dispatcher, Monday and parts screens are not open yet: they were built on Brévane's history.
 - Sellsy, Sage and EBP are read from their exports, not live.
 - The invoice page is a copy, not a legal invoice: the official number and VAT stay in Brévane's accounting software. The warranty claims that we studied are not built.

@@ -5,7 +5,7 @@ import { lateCustomers } from "./intelligence/lundi";
 import { alreadyDone, priceJob, waitingIn } from "./org";
 import { lateLetters } from "./relances";
 import { mayOpen } from "./roles";
-import { clientToken, readClientToken, readReportToken, reportToken } from "./session";
+import { clientToken, deviceCookie, knowsBrevane, readClientToken, readReportToken, reportToken, seal, sessionOf } from "./session";
 import type { Job, JobReport, JobRow } from "./types";
 const report = (more: Partial<JobReport> = {}): JobReport => ({ outcome: "repaired", minutes: 70, items: [], unlisted: null, text: null, createdAt: "", ...more });
 test("a company's invoice follows its own prices", () => {
@@ -44,4 +44,11 @@ test("a company is reminded: the office after a day, the direction after two, an
 test("a late-payment letter adds up and never mixes customers", () => {
   const all = lateLetters(); assert.equal(all.length, 20);
   for (const [i, c] of lateCustomers.entries()) { assert.equal(Math.round(c.lines.reduce((s, l) => s + l[2], 0) * 100), Math.round(c.totalTTC * 100)); assert.equal(c.lines.length, c.count); assert.equal(all[i].firm, all[i].days >= 30); assert.ok(all[i].days > 0); for (const [id] of c.lines) assert.ok(all[i].body.join().includes(id)); }
+});
+test("Brévane's posts only open on a device that gave the password, and a new password signs it out", () => {
+  const ask = (...c: string[]) => new Request("http://x", { headers: { cookie: c.map((x) => x.split(";")[0]).join("; ") } }), device = deviceCookie(), post = `pp-session=${seal({ role: "bureau" })}`;
+  assert.ok(knowsBrevane(ask(device))); assert.equal(sessionOf(ask(post, device))?.role, "bureau"); assert.equal(sessionOf(ask(post)), null);
+  assert.equal(sessionOf(ask(`pp-session=${seal({ role: "entreprise", company: "ORG-a" })}`))?.company, "ORG-a");
+  for (const bad of ["pp-brevane=", "pp-brevane=9999999999999.x", device.replace(/=(\d)/, "=9$1"), deviceCookie(true)]) assert.equal(knowsBrevane(ask(bad)), false);
+  process.env.BREVANE_PASSWORD = "autre"; assert.equal(knowsBrevane(ask(device)), false); delete process.env.BREVANE_PASSWORD;
 });
