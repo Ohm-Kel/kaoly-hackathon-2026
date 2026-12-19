@@ -1,0 +1,6 @@
+.env*
+!.env.example
+.local-db.json
+tests/fixtures
+node_modules
+.next
