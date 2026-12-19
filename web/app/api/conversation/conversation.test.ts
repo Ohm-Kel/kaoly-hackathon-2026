@@ -188,3 +188,17 @@ test("the clarification preserves a free-form mention even if extraction later d
   assert.ok(review.report?.summary?.includes(statement));
   assert.match(review.reply, /Référence incertaine/);
 });
+
+test("an exact reference answering the question settles one part, never two", () => {
+  const talk = (statement: string): Message[] => {
+    const start: Message[] = [{ role: "technician", text: statement }];
+    const asked = validateTurn({ action: "question", reply: "Autre chose ?", report: null, mentions: [{ message: 0, ref: null }] }, start);
+    return [...start, { role: "assistant", text: asked.reply }, { role: "technician", text: "La pièce posée est VEVAP-GLA-100, une seule" }];
+  };
+  const extracted = (summary: string) => ({ action: "recap", reply: "", mentions: [{ message: 0, ref: null }],
+    report: { outcome: "repaired", minutes: 70, observations: null, summary, parts: [{ ref: "VEVAP-GLA-100", qty: 1, certain: true }] } });
+  const one = "C'est réparé, j'ai changé le ventilateur, une heure dix";
+  const two = "C'est réparé, j'ai changé le ventilateur et la pompe, une heure dix";
+  assert.equal(validateTurn(extracted(one), talk(one)).report?.summary, one);
+  assert.match(validateTurn(extracted(two), talk(two)).report?.summary ?? "", /^Référence incertaine/);
+});

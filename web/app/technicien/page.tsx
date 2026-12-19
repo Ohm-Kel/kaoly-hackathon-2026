@@ -1,16 +1,20 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { FollowUp, Visit } from "@/lib/types";
+import type { Draft, FollowUp, Report, Visit } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
 import { day, STATUS, TYPE } from "@/lib/ui/labels";
+import { CallScreen } from "@/lib/ui/CallScreen";
 import { ReportForm } from "@/lib/ui/ReportForm";
+import { ring, unlockVoice } from "@/lib/ui/voice";
 
 export default function Technician() {
   const { data, error, reload } = useApi<{ snapshotDate: string; visits: Visit[] }>("/api/visits");
   const [tech, setTech] = useState("");
   const [time, setTime] = useState("08:00"); // demonstration clock, always shown as such
   const [open, setOpen] = useState<string | null>(null);
-  const [reporting, setReporting] = useState(false);
+  const [mode, setMode] = useState<"call" | "form" | null>(null);
+  const [started, setStarted] = useState<Report | null>(null); // what the call already collected, if they switch to the form
+  const reporting = mode !== null;
   const [ringing, setRinging] = useState<FollowUp | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const today = data?.snapshotDate ?? "";
@@ -26,6 +30,18 @@ export default function Technician() {
     return () => { live = false; };
   }, [tech, today, time, reporting, ringing, data]);
 
+  useEffect(() => (ringing ? ring() : undefined), [ringing]);
+  const [brief, setBrief] = useState<string[] | null>(null);
+  const opened = visit?.id;
+  useEffect(() => {
+    setBrief(null);
+    if (!opened) return;
+    let live = true;
+    // The first two lines repeat the card above: keep the notes, the likely parts and the points to check.
+    call<{ brief: string }>("/api/brief", { visitId: opened }).then((r) => { const rest = r.brief.split("\n").slice(2); if (live && rest.length) setBrief(rest); }, () => {});
+    return () => { live = false; };
+  }, [opened]);
+
   async function later() {
     if (!ringing) return;
     const [h, m] = time.split(":").map(Number);
@@ -35,7 +51,13 @@ export default function Technician() {
     catch (e) { setNotice((e as Error).message); }
     setRinging(null);
   }
-  const start = (id: string) => { setOpen(id); setReporting(true); setRinging(null); setNotice(null); };
+  const start = (id: string) => { unlockVoice(); setStarted(null); setOpen(id); setMode("call"); setRinging(null); setNotice(null); };
+  function finished({ report }: { report: Report; drafts: Draft[] }) {
+    const paused = report.outcome === "not_finished";
+    setMode(null); setOpen(null); reload();
+    setNotice(paused ? "C'est noté, l'intervention continue." : "Compte rendu envoyé au bureau. Bonne route !");
+    if (paused) call("/api/follow-ups", { visitId: report.visitId, until: `${today}T${time < "23:00" ? String(Number(time.slice(0, 2)) + 1).padStart(2, "0") + time.slice(2) : "23:59"}` }).catch((e) => setNotice(e.message));
+  }
 
   if (ringing) return <div className="ring" role="alertdialog" aria-labelledby="ring-title"><div className="in">
     <div className="pulse" aria-hidden><svg width="40" height="40" viewBox="0 0 24 24" fill="#fff"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11 11 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg></div>
@@ -51,12 +73,12 @@ export default function Technician() {
       <label className="field"><span>Technicien</span><select value={tech} onChange={(e) => { setTech(e.target.value); setNotice(null); }}><option value="">Choisir un nom</option>{techs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
       {tech && <label className="field"><span>Heure simulée pour la démonstration</span><input type="time" value={time} onChange={(e) => e.target.value && setTime(e.target.value)} /><span className="small mute">{today && day(today)}. À la fin d'un créneau sans compte rendu, l'écran sonne.</span></label>}
       {notice && <div className="card teal" role="status">{notice}</div>}
-      {mine.map((v) => <button className="card item" key={v.id} onClick={() => { setOpen(v.id); setReporting(false); setNotice(null); }}>
+      {mine.map((v) => <button className="card item" key={v.id} onClick={() => { setOpen(v.id); setMode(null); setNotice(null); }}>
         <div className="row between"><b>{v.slot.replace("-", " à ")}</b><span className={`tag ${v.status === "completed" || v.status === "report_submitted" ? "green" : ""}`}>{STATUS[v.status]}</span></div>
         <div>{v.customer.name}</div><div className="mute">{v.equipment?.type ?? "Appareil à préciser"}</div></button>)}
     </>}
     {visit && <>
-      <button className="btn" style={{ justifySelf: "start" }} onClick={() => { setOpen(null); setReporting(false); }}>Retour</button>
+      <button className="btn" style={{ justifySelf: "start" }} onClick={() => { setOpen(null); setMode(null); }}>Retour</button>
       <div><h1>{visit.customer.name}</h1><p className="mute">{visit.customer.address}</p></div>
       {!reporting ? <><div className="card stack">
         <div><b>{visit.slot.replace("-", " à ")}</b> · {TYPE[visit.type]}</div>
@@ -64,8 +86,12 @@ export default function Technician() {
         {visit.problem && <div><b>Problème signalé</b><br />{visit.problem}</div>}
         {visit.expectedPart && <div><b>Pièce à emporter</b><br />{visit.expectedPart}</div>}
         <div><b>Contrat</b><br />{visit.contract ? visit.contract.plan : "Aucun"}</div></div>
-        {visit.status !== "completed" && visit.status !== "cancelled" && <button className="btn main big" onClick={() => setReporting(true)}>J'ai fini</button>}</>
-      : <ReportForm visit={visit} onDone={({ report }) => { setReporting(false); setOpen(null); reload(); setNotice(report.outcome === "not_finished" ? "C'est noté, l'intervention continue." : "Compte rendu envoyé au bureau. Bonne route !"); if (report.outcome === "not_finished") call("/api/follow-ups", { visitId: visit.id, until: `${today}T${time < "23:00" ? String(Number(time.slice(0, 2)) + 1).padStart(2, "0") + time.slice(2) : "23:59"}` }).catch((e) => setNotice(e.message)); }} />}
+        {brief && <div className="card"><h2>Avant d'y aller</h2>{brief.map((line, i) => <p key={i} style={{ overflowWrap: "anywhere" }}>{line}</p>)}</div>}
+        {visit.status !== "completed" && visit.status !== "cancelled" && <><button className="btn main big" onClick={() => start(visit.id)}>J'ai fini, je raconte</button>
+          <button className="btn big" onClick={() => { setStarted(null); setMode("form"); }}>Remplir à la main</button></>}</>
+      : mode === "call" ? <CallScreen visit={visit} onDone={finished} onForm={(facts, transcript) => {
+          setStarted(facts && { ...facts, id: "", visitId: visit.id, source: "voice", transcript, createdAt: "" }); setMode("form"); }} />
+      : <ReportForm visit={visit} initial={started} onDone={finished} />}
     </>}
   </main>;
 }

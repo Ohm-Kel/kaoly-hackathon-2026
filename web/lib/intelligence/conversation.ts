@@ -152,6 +152,16 @@ export function validateTurn(raw: unknown, messages: Message[]): ConversationRep
     if (!ref || !confirmed.has(ref)) pending.add(message);
   }
 
+  // An exact reference given in answer to our question settles that statement, even if the extraction
+  // forgets the link. Not when the statement names several parts: one answer cannot cover them all.
+  for (const index of asked) {
+    const several = /\bet (?:aussi )?(?:l['’]|(?:le|la|les|un|une|des|du|deux|trois)\b)/iu.test(messages[index].text) ||
+      mentions.filter(m => m.message === index).length > 1;
+    const question = messages.findIndex((m, i) => i > index && m.role === "assistant" && m.text === clarification(messages[index].text));
+    const given = messages[question + 1]?.text.toUpperCase().split(/[^A-Z0-9-]+/) ?? [];
+    if (!several && given.some(ref => confirmed.has(ref))) pending.delete(index);
+  }
+
   if (pending.size) {
     const sources = [...pending].sort((a, b) => a - b);
     const quotes = sources.map(i => messages[i].text);
