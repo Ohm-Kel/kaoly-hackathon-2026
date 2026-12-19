@@ -1,10 +1,11 @@
 "use client";
-import { ArrowLeft, Check, ChevronRight, CircleAlert, ClipboardCheck, FileCheck2, FileText, Inbox, ListChecks, PencilLine, Wrench, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, ClipboardCheck, FileCheck2, FileText, Inbox, ListChecks, PencilLine, Wrench, X } from "lucide-react";
 import { useState } from "react";
 import type { Draft, Report, Visit } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
 import { Badge, Button, cardClass, cn, Disclosure, Empty, Facts, Failure, Field, inputClass, LEVEL_ICON, LEVEL_TONE, Loading, Notice, Page, Section } from "@/lib/ui/kit";
-import { day, euros, OUTCOME, TYPE, UNSURE } from "@/lib/ui/labels";
+import { day, euros, TYPE } from "@/lib/ui/labels";
+import { ReportSummary } from "@/lib/ui/ReportSummary";
 import { ReportForm } from "@/lib/ui/ReportForm";
 type Doc = { draft: Draft; visit: Visit | null; report: Report | null };
 const LEVEL = { green: "Prêt à valider", orange: "À regarder", red: "À corriger" };
@@ -42,7 +43,7 @@ export default function Office() {
   const open = draft ? draft.checks.filter((c) => c.level !== "green") : [];
   const queue = (title: string, list: Doc[]) => list.length > 0 && <section><h2 className="flex items-center justify-between border-b border-line bg-hover px-4 py-2.5 text-xs font-medium text-mute"><span>{title}</span><span className="tabular-nums">{list.length}</span></h2>
     <ul>{list.map(({ draft: d, visit: v }) => { const todo = d.checks.filter((c) => c.level !== "green"); return <li key={d.id} className="border-b border-line last:border-0">
-      <button type="button" aria-current={d.id === draft?.id} onClick={() => pick(d.id)} className={cn("flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover focus-visible:-outline-offset-2", d.id === draft?.id && "lg:bg-primary-soft lg:shadow-[inset_3px_0_0_var(--color-primary)]")}>
+      <button type="button" aria-current={d.id === draft?.id} onClick={() => pick(d.id)} className={cn("flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover focus-visible:-outline-offset-2", d.id === draft?.id && "tint lg:bg-primary-soft lg:shadow-[inset_3px_0_0_var(--color-primary)]")}>
         <span className="grid min-w-0 flex-1 gap-1"><span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{v?.customer.name ?? d.visitId}</span><span className="shrink-0 text-sm font-semibold tabular-nums">{d.totalHT === null ? "—" : `${euros(d.totalHT)} HT`}</span></span>
           <span className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-mute">{KIND[d.kind]} · {v ? TYPE[v.type] : d.visitId} · reçu le {when(d.createdAt)}</span><State draft={d} /></span>
           {d.status === "pending" && todo[0] && <span className="text-xs wrap-anywhere text-mute">{todo[0].text}{todo.length > 1 && ` (+ ${todo.length - 1})`}</span>}</span>
@@ -65,10 +66,8 @@ export default function Office() {
               : <Notice tone="good" title="Prêt à valider">Aucun point à corriger. Relisez, puis validez.</Notice>)}
             <div className="grid gap-7 xl:grid-cols-2">
               {report && <Section title="Compte rendu du technicien" icon={ClipboardCheck}>
-                <Facts items={[["Résultat", OUTCOME[report.outcome]], ["Temps sur place", report.minutes ? `${report.minutes} min` : "Non renseigné"],
-                  ["Pièces posées", report.parts.length ? <ul className="grid gap-1">{report.parts.map((p) => <li key={p.ref}>{p.ref.startsWith("FLUID-") ? `${p.qty.toLocaleString("fr-FR")} kg` : `${p.qty} ×`} {catalogue.find((c) => c.ref === p.ref)?.label ?? p.ref} <span className="text-mute">({p.ref})</span>{!p.certain && <span className="flex items-center gap-1 font-medium text-bad-ink"><CircleAlert className="size-3.5" aria-hidden />Référence à confirmer</span>}</li>)}</ul> : "Aucune"],
-                  ["À identifier", report.summary?.startsWith(UNSURE) && <span className="font-medium text-bad-ink">{report.summary.replace(UNSURE, "")}</span>],
-                  ["Remarques", report.observations ?? (report.summary?.startsWith(UNSURE) ? null : report.summary)], ["Saisie", report.source === "voice" ? "À la voix" : "À la main"]]} />
+                <ReportSummary report={report} label={(ref) => catalogue.find((c) => c.ref === ref)?.label ?? ref} />
+                <p className="text-xs text-mute">Saisi {report.source === "voice" ? "à la voix" : "à la main"} par le technicien</p>
                 {report.transcript.length > 0 && <Disclosure label="Paroles du technicien"><ul className="grid gap-1.5 text-sm">{report.transcript.filter((m) => m.role === "technician").map((m, i) => <li key={i} className="wrap-anywhere">« {m.text} »</li>)}</ul></Disclosure>}</Section>}
               {visit && <Section title="Visite" icon={Wrench} tone="violet"><Facts items={[["Intervention", `${TYPE[visit.type]} du ${day(visit.date)}`], ["Technicien", `${visit.technician.name}, ${visit.branch}`], ["Appareil", visit.equipment && `${visit.equipment.type}, ${visit.equipment.brand}`], ["Contrat", visit.contract?.plan ?? "Aucun"], ["Numéro", draft.visitId]]} /></Section>}
             </div>

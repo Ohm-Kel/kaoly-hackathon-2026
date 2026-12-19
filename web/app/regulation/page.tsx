@@ -12,6 +12,8 @@ const short = (d: string) => new Date(`${d}T12:00`).toLocaleDateString("fr-FR");
 const hours = (slot: string) => slot.replace("-", " à ");
 const machine = (v: Visit) => v.equipment ? `${v.equipment.type}, ${v.equipment.brand}` : "Appareil à préciser";
 const doubt = (v: InterventionPacket) => v.preflight.necessity.status === "to_check";
+/** Why a visit must be checked, read from the evidence the service cites: a machine record, or an earlier visit. */
+const doubtTitle = (v: InterventionPacket) => v.preflight.necessity.evidence.some((id) => id.startsWith("EQ-")) ? "Machine à confirmer avant le départ" : "Cette visite a peut-être déjà été faite";
 const Advice = ({ visit }: { visit: InterventionPacket }) => doubt(visit) ? <Badge tone="warn" icon={AlertTriangle}>À vérifier</Badge> : <Badge tone="good" icon={Check}>Visite utile</Badge>;
 const State = ({ status }: { status: VisitStatus }) => <Badge tone={statusTone(status)}>{statusText(status)}</Badge>;
 const Priority = ({ visit }: { visit: Visit }) => <span className={cn("text-sm", "inline-flex items-center gap-1.5", visit.priority === "P1" && "font-semibold text-bad-ink")}>{visit.priority === "P1" && <span className="size-1.5 rounded-full bg-bad" aria-hidden />}{PRIORITY[visit.priority]}</span>;
@@ -136,7 +138,7 @@ function Evidence({ visit }: { visit: InterventionPacket }) {
     <div className="grid gap-4"><div className="flex flex-wrap gap-1.5"><Advice visit={visit} /><State status={visit.status} /><Badge>{TYPE[visit.type]}</Badge><Badge tone={visit.priority === "P1" ? "bad" : "neutral"}>{PRIORITY[visit.priority]}</Badge><Badge>{visit.branch}</Badge></div>
       <Facts items={[["Appareil", machine(visit)], ["Problème signalé", visit.problem && `« ${visit.problem} »`], ["Adresse", visit.customer.address], ["Contrat", visit.contract?.plan ?? "Aucun"]]} /></div>
     <Section title="La visite est-elle nécessaire ?" icon={Route}>
-      <Notice tone={unsure ? "warn" : "good"} title={unsure ? "Cette visite a peut-être déjà été faite" : "Visite utile"}>{named}</Notice>
+      <Notice tone={unsure ? "warn" : "good"} title={unsure ? doubtTitle(visit) : "Visite utile"}>{named}</Notice>
       {proof.length > 0 && <Timeline steps={steps} />}</Section>
     <Section title="Les pièces nécessaires sont-elles disponibles ?" icon={PackageSearch} tone="violet">
       {!parts.length && <p className="text-sm text-mute">Aucune pièce à prévoir dans le dossier.</p>}

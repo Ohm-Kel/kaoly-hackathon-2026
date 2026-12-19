@@ -58,7 +58,7 @@
 }
 
 /* Secondary text is #64748B on white. On the page and on tinted surfaces it needs a slightly deeper shade to stay readable. */
-body, .tint { --color-mute: #55627a; }
+body, .tint, .bg-canvas { --color-mute: #55627a; }
 .bg-card { --color-mute: #64748b; }
 
 /* The assistant: one indigo-to-violet sphere, the only gradient in the app besides its pale halo. */

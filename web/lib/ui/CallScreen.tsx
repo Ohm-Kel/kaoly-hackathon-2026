@@ -1,10 +1,10 @@
 "use client";
-import { CircleAlert, Keyboard, Mic, SendHorizontal } from "lucide-react";
+import { Keyboard, Mic, SendHorizontal } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConversationReply, Draft, Message, Report, ReportFacts, Visit } from "../types";
 import { call, useApi } from "./api";
-import { Button, cardClass, cn, Disclosure, Facts, Failure, inputClass } from "./kit";
-import { OUTCOME, UNSURE } from "./labels";
+import { Button, cardClass, cn, Disclosure, Failure, inputClass } from "./kit";
+import { ReportSummary } from "./ReportSummary";
 import { VoiceOrb, type OrbState } from "./VoiceOrb";
 import { canListen, listen, speak } from "./voice";
 
@@ -114,11 +114,7 @@ export function CallScreen({ visit, onDone, onForm }: {
     {phase === "failed" && <Button variant="primary" size="touch" onClick={() => retry.current()}>Réessayer</Button>}
     {summary && <section className={cn(cardClass, "grid animate-enter gap-4 p-4")} aria-label="Compte rendu à confirmer">
       <h2 className="text-lg font-semibold">Compte rendu à confirmer</h2>
-      {facts && <Facts items={[["Résultat", OUTCOME[facts.outcome]], ["Temps sur place", facts.minutes ? `${facts.minutes} min` : "Non précisé"],
-        ["Pièces", facts.parts.length ? <ul>{facts.parts.map((p) => <li key={p.ref}>{p.ref.startsWith("FLUID-") ? `${p.qty.toLocaleString("fr-FR")} kg` : `${p.qty} ×`} {label(p.ref)} <span className="text-mute">({p.ref})</span>
-          {!p.certain && <span className="flex items-center gap-1 font-medium text-warn-ink"><CircleAlert className="size-4" aria-hidden />Référence à vérifier au bureau</span>}</li>)}</ul> : "Aucune pièce avec référence"],
-        ["À vérifier", facts.summary?.startsWith(UNSURE) && <span className="font-medium text-warn-ink">{facts.summary.replace(UNSURE, "")}</span>],
-        ["Remarques", facts.observations]]} />}
+      {facts && <ReportSummary report={facts} label={label} />}
       {!facts && <p className="whitespace-pre-line wrap-anywhere">{summary.text}</p>}
       {(open || sendingReview) && <><Button variant="primary" size="touch" busy={!!sendingReview} onClick={() => answer.current("Oui, je confirme")}>Oui, je confirme</Button>
         {voice && phase === "waiting" && <Button size="touch" onClick={hear}><Mic className="size-5" aria-hidden />Corriger à voix haute</Button>}

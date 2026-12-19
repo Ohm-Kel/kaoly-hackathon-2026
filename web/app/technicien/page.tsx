@@ -52,15 +52,17 @@ export default function Technician() {
 
   useEffect(() => (ringing ? ring() : undefined), [ringing]);
   const [brief, setBrief] = useState<string[] | null>(null);
+  const [briefError, setBriefError] = useState<string | null>(null);
+  const [briefTry, setBriefTry] = useState(0);
   const opened = visit?.id;
   useEffect(() => {
-    setBrief(null);
+    setBrief(null); setBriefError(null);
     if (!opened) return;
     let live = true;
     // The first two lines repeat the card above: keep the notes, the likely parts and the points to check.
-    call<{ brief: string }>("/api/brief", { visitId: opened }).then((r) => { const rest = r.brief.split("\n").slice(2); if (live && rest.length) setBrief(rest); }, () => {});
+    call<{ brief: string }>("/api/brief", { visitId: opened }).then((r) => { const rest = r.brief.split("\n").slice(2); if (live && rest.length) setBrief(rest); }, (e) => live && setBriefError((e as Error).message));
     return () => { live = false; };
-  }, [opened]);
+  }, [opened, briefTry]);
 
   async function later() {
     if (!ringing) return;
@@ -119,6 +121,7 @@ export default function Technician() {
         {visit.problem && <Item icon={TriangleAlert} tone="warn" title="Problème signalé">« {visit.problem} »</Item>}
         {visit.expectedPart && <Item icon={Package} tone="violet" title="Pièce à emporter">{catalogue.find((p) => p.ref === visit.expectedPart)?.label} <span className="text-sm text-mute">{visit.expectedPart}</span></Item>}
         <Item icon={ShieldAlert} tone="neutral" title="Contrat">{visit.contract ? visit.contract.plan : "Aucun"}</Item></div>
+        {briefError && <Failure message={`Les conseils avant la visite ne sont pas disponibles. ${briefError}`} retry={() => setBriefTry(briefTry + 1)} />}
         {brief && <section className={cn(cardClass, "grid gap-1")}><h2 className="px-4 pt-4 font-semibold">Avant d'y aller</h2><div className="divide-y divide-line">{brief.map((line, i) => <BriefLine key={i} line={line} />)}</div></section>}
         {visit.status !== "completed" && visit.status !== "cancelled" && <div className="sticky bottom-0 -mx-4 grid gap-2 border-t border-line bg-canvas p-4"><Button variant="primary" size="touch" className="min-h-16 text-lg" onClick={() => start(visit.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button>
           <Button size="touch" onClick={() => { setStarted(null); setMode("form"); }}><PencilLine className="size-5" aria-hidden />Remplir à la main</Button>
