@@ -78,7 +78,8 @@ function recap(report: ReportFacts) {
   ].filter(Boolean).join("\n");
 }
 
-const agrees = /^(?:oui|(?:oui[, ]+)?(?:exactement|correct|tout à fait|c['’]est (?:ça|correct|exact|bon)|je confirme))[.! ]*$/iu;
+// Plain agreement only: one extra word ("oui, mais deux heures") and the summary is read again.
+const agrees = /^(?!merci[.! ]*$)(?:(?:oui|ouais|ok|d['’]accord|exactement|correct|parfait|tout à fait|c['’]est (?:ça|correct|exact|bon)|je confirme|merci)(?:[,.! ]+|$))+$/iu;
 
 const fitting = /rempla|chang|mont[ée]|install|\bpos[ée]|\bmis\b|pièce|neu(?:f|ve)|[A-Z]+-[A-Z0-9]+-\d+/iu;
 
@@ -218,7 +219,7 @@ const responseBody = z.object({
 
 export async function converse(visit: InterventionPacket, messages: Message[]): Promise<ConversationReply> {
   // The opening line never depends on the model: the call starts at once.
-  if (!messages.length) return { reply: "Bonjour, c'est l'assistant de Brévane. Ta visite est terminée ?", done: false, report: null };
+  if (!messages.length) return { reply: `Bonjour, c'est l'assistant de Brévane. Ta visite chez ${visit.customer.name} est terminée ?`, done: false, report: null };
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new ConversationError(503, "Assistant non configuré.");
   const { id, branch, status, type, problem } = visit;

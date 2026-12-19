@@ -1,14 +1,14 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Approval, Draft, Report, VisitStatus } from "../types";
+import type { Approval, Draft, PhoneCall, Report, VisitStatus } from "../types";
 
 export interface Tables {
   visit_states: { id: string; visitId: string; status: VisitStatus };
   reports: Report;
   drafts: Draft;
   approvals: Approval;
-  follow_ups: { id: string; visitId: string; snoozedUntil: string };
+  follow_ups: { id: string; visitId: string; snoozedUntil: string } | PhoneCall; // a postponed reminder, or a phone call
 }
 type Name = keyof Tables;
 export class StoreError extends Error {}

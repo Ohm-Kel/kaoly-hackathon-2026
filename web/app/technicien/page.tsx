@@ -1,11 +1,12 @@
 "use client";
-import { ArrowLeft, Check, ChevronRight, Clock, MapPin, Mic, Package, PencilLine, Phone, Refrigerator, ShieldAlert, TriangleAlert, Wrench, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Clock, MapPin, Mic, Package, PencilLine, Phone, PhoneIncoming, Refrigerator, ShieldAlert, TriangleAlert, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Draft, FollowUp, Report, Visit } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
 import { CallScreen } from "@/lib/ui/CallScreen";
 import { Badge, Button, cardClass, cn, Empty, Failure, Field, inputClass, Loading, Notice, statusText, statusTone } from "@/lib/ui/kit";
 import { day, TYPE } from "@/lib/ui/labels";
+import { PhoneScreen } from "@/lib/ui/PhoneScreen";
 import { ReportForm } from "@/lib/ui/ReportForm";
 import { ring, unlockVoice } from "@/lib/ui/voice";
 
@@ -15,7 +16,7 @@ export default function Technician() {
   const [tech, setTech] = useState("");
   const [time, setTime] = useState("08:00"); // demonstration clock, always shown as such
   const [open, setOpen] = useState<string | null>(null);
-  const [mode, setMode] = useState<"call" | "form" | null>(null);
+  const [mode, setMode] = useState<"call" | "form" | "phone" | null>(null);
   const [started, setStarted] = useState<Report | null>(null); // what the call already collected, if they switch to the form
   const reporting = mode !== null;
   const [calm, setCalm] = useState(false);
@@ -61,6 +62,8 @@ export default function Technician() {
     catch (e) { setNotice((e as Error).message); }
     setRinging(null);
   }
+  const phone = useApi<{ available: boolean }>("/api/calls").data?.available;
+  const ringPhone = (id: string) => { setOpen(id); setMode("phone"); setRinging(null); setNotice(null); setSent(false); };
   const start = (id: string) => { unlockVoice(); setStarted(null); setOpen(id); setMode("call"); setRinging(null); setNotice(null); setSent(false); };
   function finished({ report }: { report: Report; drafts: Draft[] }) {
     const paused = report.outcome === "not_finished";
@@ -77,6 +80,7 @@ export default function Technician() {
       <p className="mt-1 text-sm text-navy-mute">Intervention {ringing.visitId}</p>
       <div className="relative my-auto grid size-28 place-items-center" aria-hidden><span className="absolute inset-0 animate-wave rounded-full bg-teal" /><span className="relative grid size-28 place-items-center rounded-full bg-teal-strong"><Phone className="size-11" /></span></div>
       <div className="grid w-full gap-3"><Button autoFocus variant="primary" size="touch" className="min-h-16 bg-teal-strong text-lg" onClick={() => start(ringing.visitId)}><Phone className="size-5" aria-hidden />Répondre</Button>
+        {phone && <Button size="touch" className="min-h-14 border-navy-mute/40 bg-transparent text-white hover:bg-navy-2" onClick={() => ringPhone(ringing.visitId)}><PhoneIncoming className="size-5" aria-hidden />Recevoir l'appel au téléphone</Button>}
         <Button size="touch" className="min-h-14 border-navy-mute/40 bg-transparent text-white hover:bg-navy-2" onClick={later}>Pas maintenant, rappeler dans 30 min</Button></div>
     </div></div>;
 
@@ -107,7 +111,9 @@ export default function Technician() {
         <Item icon={ShieldAlert} title="Contrat">{visit.contract ? visit.contract.plan : "Aucun"}</Item></div>
         {brief && <section className={cn(cardClass, "grid gap-1")}><h2 className="px-4 pt-4 font-semibold">Avant d'y aller</h2><div className="divide-y divide-line">{brief.map((line, i) => <BriefLine key={i} line={line} />)}</div></section>}
         {visit.status !== "completed" && visit.status !== "cancelled" && <div className="sticky bottom-0 -mx-4 grid gap-2 border-t border-line bg-canvas p-4"><Button variant="primary" size="touch" className="min-h-16 text-lg" onClick={() => start(visit.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button>
-          <Button size="touch" onClick={() => { setStarted(null); setMode("form"); }}><PencilLine className="size-5" aria-hidden />Remplir à la main</Button></div>}</>
+          <Button size="touch" onClick={() => { setStarted(null); setMode("form"); }}><PencilLine className="size-5" aria-hidden />Remplir à la main</Button>
+          {phone && <Button variant="ghost" size="touch" onClick={() => ringPhone(visit.id)}><PhoneIncoming className="size-5" aria-hidden />Recevoir l'appel au téléphone</Button>}</div>}</>
+      : mode === "phone" ? <PhoneScreen visit={visit} onScreen={() => start(visit.id)} onDone={() => { setMode(null); setOpen(null); setCalm(true); setSent(true); reload(); setNotice("Compte rendu envoyé au bureau. Bonne route !"); }} />
       : mode === "call" ? <CallScreen visit={visit} onDone={finished} onForm={(facts, transcript) => {
           setStarted(facts && { ...facts, id: "", visitId: visit.id, source: "voice", transcript, createdAt: "" }); setMode("form"); }} />
       : <ReportForm visit={visit} initial={started} onDone={finished} />}
