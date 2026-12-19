@@ -27,6 +27,10 @@ const turn = z.strictObject({
   action: z.enum(["question", "recap", "confirmation"]),
   reply: text.max(240),
   report: facts.nullable(),
+  // Private extraction evidence, never sent to the pricing engine.
+  mentions: z.array(z.strictObject({
+    message: z.number().int().nonnegative(), ref: text.max(40).nullable(),
+  })),
 });
 
 const instructions = `Tu recueilles un compte rendu oral de dépannage. Français simple, tutoiement.
@@ -45,8 +49,14 @@ unresolved panne non résolue, repaired exige un résultat positif explicite.
 summary est un court extrait EXACT des propos du technicien décrivant le travail ou le résultat.
 observations est un extrait EXACT ou null. Durée inconnue : null. Sans pièce identifiée : [].
 Une référence doit être citée par le technicien, avec quantité connue (fluide en kg).
-Si ambiguë, demande une précision, sans proposer de référence. Si inconnue, garde sa description
-dans summary ou observations, sans ligne de pièce. Ne mets certain à vrai que si confirmé.
+Dans mentions, recense à chaque tour toutes les pièces effectivement posées, même sans référence,
+même si report est null. Pour chacune, message est le numéro du message initial du technicien
+qui décrit la pose. ref vaut null si absente, mal transcrite ou incertaine. Ne propose aucun code.
+Après précision, garde ce numéro et associe la référence confirmée. Respecte les rétractations.
+Ne mets dans report.parts que les références et quantités confirmées. N'inclus jamais une pièce
+seulement envisagée. Si la référence reste inconnue après la question, conserve la mention
+avec ref null, poursuis sans insister. Le serveur ajoutera le signalement au résumé.
+Dans summary, conserve uniquement l'extrait original, sans recopier le signalement.
 Action recap quand les faits sont prêts : fournis report complet, reply sera remplacé par le récapitulatif.
 Action confirmation uniquement pour un accord explicite sans correction au dernier récapitulatif.
 Recopie alors à l'identique tous ses champs, et remercie brièvement dans reply, sans annoncer d'envoi.
@@ -72,29 +82,79 @@ function recap(report: ReportFacts) {
 
 const agrees = /^(?:oui|(?:oui[, ]+)?(?:exactement|correct|tout à fait|c['’]est (?:ça|correct|exact|bon)|je confirme))[.! ]*$/iu;
 
+function clarification(statement: string) {
+  const excerpt = statement.replace(/[?!]/g, "").slice(0, 80);
+  return "« " + excerpt + " » — Tu as la référence exacte de la pièce ?";
+}
+
 export function validateTurn(raw: unknown, messages: Message[]): ConversationReply {
   const parsed = turn.safeParse(raw);
   if (!parsed.success) return invalid();
-  const { action, reply, report } = parsed.data;
+  const { action, reply, report, mentions } = parsed.data;
   const statements = messages.filter(m => m.role === "technician").map(m => m.text);
   const quoted = (s: string) => statements.some(t => t.includes(s));
   const tokens = new Set(statements.join(" ").toUpperCase().split(/[^A-Z0-9-]+/));
   const refs = reply.toUpperCase().match(/\b[A-Z0-9]+-[A-Z0-9]+-\d+\b/g) ?? [];
-  if (refs.some(ref => !isCatalogueRef(ref) || !tokens.has(ref))) return invalid();
+  const pending = new Set<number>();
+  const confirmed = new Set<string>();
+  const supported = (ref: string) => isCatalogueRef(ref) && tokens.has(ref);
+  for (const mention of mentions) {
+    if (messages[mention.message]?.role !== "technician") return invalid();
+    if (!mention.ref || !supported(mention.ref)) pending.add(mention.message);
+  }
+  // Recover the evidence from the transcript even if a later extraction omits it.
+  const asked = new Set<number>();
+  messages.forEach((m, index) => {
+    if (m.role !== "technician") return;
+    const question = clarification(m.text);
+    if (messages.slice(index + 1).some(next => next.role === "assistant" && next.text === question)) {
+      asked.add(index);
+    }
+    if (mentions.some(part => part.message === index)) return;
+    const fitted = /(?:j['’]ai|on a|nous avons) (?:remplacé|changé|monté|installé|posé) (?:le|la|les|un|une|des|l['’])/iu;
+    const accounted = report?.parts.some(p => p.certain && supported(p.ref) && m.text.toUpperCase().includes(p.ref));
+    if (asked.has(index) || (fitted.test(m.text) && !accounted)) pending.add(index);
+  });
   if (report) {
     if (agrees.test(report.summary) || !quoted(report.summary) || (report.observations && !quoted(report.observations))) return invalid();
-    const seen = new Set<string>();
-    for (const { ref, qty } of report.parts) {
-      if (!isCatalogueRef(ref) || !tokens.has(ref) || seen.has(ref)) return invalid();
-      if (!ref.startsWith("FLUID-") && !Number.isInteger(qty)) return invalid();
-      seen.add(ref);
-    }
+    report.parts = report.parts.filter(({ ref, qty, certain }) => {
+      if (!supported(ref) || !certain) {
+        const source = messages.findIndex(m => m.role === "technician" &&
+          m.text.toUpperCase().split(/[^A-Z0-9-]+/).includes(ref));
+        if (source >= 0) pending.add(source);
+        else if (!pending.size) return invalid();
+        return false;
+      }
+      if (confirmed.has(ref) || (!ref.startsWith("FLUID-") && !Number.isInteger(qty))) return invalid();
+      confirmed.add(ref);
+      return true;
+    });
   }
+  for (const { message, ref } of mentions) {
+    if (!ref || !confirmed.has(ref)) pending.add(message);
+  }
+
+  if (pending.size) {
+    const sources = [...pending].sort((a, b) => a - b);
+    const quotes = sources.map(i => messages[i].text);
+    if (report) {
+      // The office displays summary in preference to observations.
+      // Leave space for the other fields in the 4,000-character spoken review.
+      // Full statements always remain in the transcript displayed by the office.
+      const limit = Math.floor(1500 / quotes.length);
+      const evidence = quotes.map(q => "« " + (q.length > limit ? q.slice(0, limit) + "…" : q) + " »").join(" ");
+      const work = evidence.includes(report.summary) ? "" : " — " + report.summary;
+      report.summary = "Référence incertaine, à vérifier au bureau — " + evidence + work;
+    }
+    const next = sources.find(index => !asked.has(index));
+    if (next !== undefined) return { done: false, reply: clarification(messages[next].text), report };
+  }
+  if (refs.some(ref => !supported(ref))) return invalid();
   if (action === "question") {
     if (!/^[^?]+\?$/.test(reply)) return invalid();
     return { reply, done: false, report };
   }
-  if (!report || report.parts.some(p => !p.certain)) return invalid();
+  if (!report) return invalid();
   const review = recap(report);
   if (review.length > 4000) return invalid();
   const previous = messages.at(-2);
@@ -118,7 +178,7 @@ export async function converse(visit: InterventionPacket, messages: Message[]): 
       max_tokens: 1800,
       system: instructions,
       output_config: { format: zodOutputFormat(turn) },
-      messages: [{ role: "user", content: JSON.stringify({ intervention, messages }) }],
+      messages: [{ role: "user", content: JSON.stringify({ intervention, messages: messages.map((m, numero) => ({ numero, ...m })) }) }],
     });
     const [block] = answer.content;
     if (answer.stop_reason !== "end_turn" || block?.type !== "text" || answer.content.length !== 1) return invalid();

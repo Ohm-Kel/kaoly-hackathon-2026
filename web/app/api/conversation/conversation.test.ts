@@ -11,7 +11,7 @@ const report = {
   outcome: "repaired", minutes: 70, summary: "compresseur COMP-POL-100 remplacé",
   parts: [{ ref: "COMP-POL-100", qty: 1, certain: true }], observations: null,
 };
-const turn = { action: "recap", reply: "D’accord.", report };
+const turn = { mentions: [{ message: 0, ref: "COMP-POL-100" }], action: "recap", reply: "D’accord.", report };
 const confirmation = { ...turn, action: "confirmation" };
 const ask = (body: unknown) => POST(new Request("https://test.invalid/api/conversation", {
   method: "POST", body: JSON.stringify(body),
@@ -37,8 +37,8 @@ test("reject invented facts and prevent confirmation of uncertain parts", () => 
   }
   assert.throws(() => validateTurn({ ...turn, report: { ...report, summary: "pompe remplacée" } }, messages));
   const uncertain = { ...report, parts: [{ ...report.parts[0], certain: false }] };
-  assert.throws(() => validateTurn({ ...turn, report: uncertain }, messages));
-  const question = { action: "question", reply: "Tu confirmes la référence ?", report: uncertain };
+  assert.equal(validateTurn({ ...turn, report: uncertain }, messages).done, false);
+  const question = { ...turn, action: "question", reply: "Tu confirmes la référence ?", report: uncertain };
   assert.equal(validateTurn(question, messages).done, false);
 });
 
@@ -82,8 +82,64 @@ test("route validates requests before calling Claude and handles provider failur
 });
 
 test("opening question needs no report and cannot suggest an unmentioned reference", () => {
-  const opening = { action: "question", reply: "Bonjour, tu as terminé ?", report: null };
+  const opening = { mentions: [], action: "question", reply: "Bonjour, tu as terminé ?", report: null };
   assert.deepEqual(validateTurn(opening, []), { reply: opening.reply, done: false, report: null });
   assert.throws(() => validateTurn({ ...opening, reply: "Tu as utilisé COMP-POL-107 ?" }, messages));
   assert.throws(() => validateTurn({ ...opening, reply: "Terminé ? Combien de temps ?" }, messages));
+});
+
+test("unidentified replacement survives clarification, recap and explicit confirmation", () => {
+  const statement = "J’ai remplacé le ventilateur. Ça marche.";
+  const history: Message[] = [{ role: "technician", text: statement }];
+  const extracted = { ...turn, mentions: [], report: { ...report, summary: "Ça marche.", parts: [] } };
+  const question = validateTurn(extracted, history);
+  assert.equal(question.done, false);
+  assert.match(question.reply, /référence exacte.*\?/);
+  assert.ok(question.report?.summary?.includes(statement));
+  history.push({ role: "assistant", text: question.reply }, { role: "technician", text: "Je ne l’ai pas." });
+  const review = validateTurn(extracted, history);
+  assert.match(review.reply, /Référence incertaine/);
+  history.push({ role: "assistant", text: review.reply }, { role: "technician", text: "Oui." });
+  const final = validateTurn({ ...extracted, action: "confirmation" }, history);
+  assert.equal(final.done, true);
+  assert.deepEqual(final.report?.parts, []);
+  assert.ok(final.report?.summary?.includes(statement));
+});
+
+test("a later exact catalogue reference can resolve a speech recognition error", () => {
+  const history: Message[] = [{ role: "technician", text: "Compresseur changé, com pol cent. Ça marche." }];
+  const extracted = { ...turn, mentions: [{ message: 0, ref: null }], report: { ...report, summary: "Compresseur changé", parts: [] } };
+  const question = validateTurn(extracted, history);
+  assert.match(question.reply, /référence exacte/);
+  history.push({ role: "assistant", text: question.reply }, { role: "technician", text: "Un COMP-POL-100." });
+  const review = validateTurn({ ...turn, report: { ...report, summary: "Compresseur changé" } }, history);
+  assert.deepEqual(review.report?.parts, report.parts);
+  assert.doesNotMatch(review.reply, /incertaine/);
+  assert.equal(review.done, false);
+});
+
+test("one priced part cannot hide a second unmatched part", () => {
+  const other = "Joint neuf posé, code JOINT-XYZ-999.";
+  const history: Message[] = [...messages, { role: "technician", text: other }];
+  const result = validateTurn({
+    ...turn, mentions: [...turn.mentions, { message: 1, ref: null }],
+    report: { ...report, parts: [...report.parts, { ref: "JOINT-XYZ-999", qty: 1, certain: false }] },
+  }, history);
+  assert.equal(result.done, false);
+  assert.deepEqual(result.report?.parts, report.parts);
+  assert.ok(result.report?.summary?.includes(other));
+  assert.ok(result.report?.summary?.includes(report.summary));
+});
+
+test("the clarification preserves a free-form mention even if extraction later drops it", () => {
+  const statement = "Ventilo neuf en place.";
+  const history: Message[] = [{ role: "technician", text: statement }];
+  const first = validateTurn({
+    action: "question", reply: "Combien de temps ?", report: null, mentions: [{ message: 0, ref: null }],
+  }, history);
+  assert.match(first.reply, /référence exacte/);
+  history.push({ role: "assistant", text: first.reply }, { role: "technician", text: "Je ne sais pas. Ça marche." });
+  const review = validateTurn({ ...turn, mentions: [], report: { ...report, summary: "Ça marche.", parts: [] } }, history);
+  assert.ok(review.report?.summary?.includes(statement));
+  assert.match(review.reply, /Référence incertaine/);
 });
