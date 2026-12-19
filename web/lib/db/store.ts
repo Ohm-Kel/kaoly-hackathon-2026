@@ -13,8 +13,9 @@ export interface Tables {
 type Name = keyof Tables;
 export class StoreError extends Error {}
 
-const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SECRET_KEY;
-const client: SupabaseClient | null = url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
+const url = process.env.SUPABASE_URL?.trim(), key = process.env.SUPABASE_SECRET_KEY?.trim();
+// Supabase shows the URL with "/rest/v1" at the end; the client needs only the origin.
+const client: SupabaseClient | null = url && key ? createClient(new URL(url).origin, key, { auth: { persistSession: false } }) : null;
 
 // Without Supabase, development uses a local file. Production refuses: it would silently lose data.
 const FILE = join(process.cwd(), ".local-db.json");
