@@ -13,7 +13,7 @@ export const GET = (req: Request) => handle(async () => {
   const technician = q.get("technician");
   const [visits, reports, snoozes] = await Promise.all([getVisits(), list("reports"), list("follow_ups")]);
   const reported = new Set(reports.filter((r) => r.outcome !== "not_finished").map((r) => r.visitId));
-  const until = new Map(snoozes.map((s) => [s.visitId, s.snoozedUntil]));
+  const until = new Map(snoozes.flatMap((s): [string, string][] => "snoozedUntil" in s ? [[s.visitId, s.snoozedUntil]] : []));
   const followUps: FollowUp[] = visits
     .filter((v) => ["scheduled", "ready", "in_progress", "awaiting_report"].includes(v.status))
     .filter((v) => !technician || v.technician.id === technician)

@@ -4,6 +4,7 @@ import type { Draft, FollowUp, Report, Visit } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
 import { day, STATUS, TYPE } from "@/lib/ui/labels";
 import { CallScreen } from "@/lib/ui/CallScreen";
+import { PhoneScreen } from "@/lib/ui/PhoneScreen";
 import { ReportForm } from "@/lib/ui/ReportForm";
 import { ring, unlockVoice } from "@/lib/ui/voice";
 
@@ -12,7 +13,7 @@ export default function Technician() {
   const [tech, setTech] = useState("");
   const [time, setTime] = useState("08:00"); // demonstration clock, always shown as such
   const [open, setOpen] = useState<string | null>(null);
-  const [mode, setMode] = useState<"call" | "form" | null>(null);
+  const [mode, setMode] = useState<"call" | "form" | "phone" | null>(null);
   const [started, setStarted] = useState<Report | null>(null); // what the call already collected, if they switch to the form
   const reporting = mode !== null;
   const [calm, setCalm] = useState(false);
@@ -57,6 +58,8 @@ export default function Technician() {
     catch (e) { setNotice((e as Error).message); }
     setRinging(null);
   }
+  const phone = useApi<{ available: boolean }>("/api/calls").data?.available;
+  const ringPhone = (id: string) => { setOpen(id); setMode("phone"); setRinging(null); setNotice(null); };
   const start = (id: string) => { unlockVoice(); setStarted(null); setOpen(id); setMode("call"); setRinging(null); setNotice(null); };
   function finished({ report }: { report: Report; drafts: Draft[] }) {
     const paused = report.outcome === "not_finished";
@@ -69,6 +72,7 @@ export default function Technician() {
     <div className="pulse" aria-hidden><svg width="40" height="40" viewBox="0 0 24 24" fill="#fff"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11 11 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" /></svg></div>
     <div><h1 id="ring-title">Compte rendu manquant</h1><p>{ringing.customer}<br />Créneau terminé à {ringing.slotEnd.slice(11)}</p></div>
     <button className="btn main big" onClick={() => start(ringing.visitId)}>Répondre</button>
+    {phone && <button className="btn big" onClick={() => ringPhone(ringing.visitId)}>Recevoir l'appel au téléphone</button>}
     <button className="btn big" onClick={later}>Pas maintenant, rappeler dans 30 min</button>
   </div></div>;
 
@@ -94,7 +98,9 @@ export default function Technician() {
         <div><b>Contrat</b><br />{visit.contract ? visit.contract.plan : "Aucun"}</div></div>
         {brief && <div className="card"><h2>Avant d'y aller</h2>{brief.map((line, i) => <p key={i} style={{ overflowWrap: "anywhere" }}>{line}</p>)}</div>}
         {visit.status !== "completed" && visit.status !== "cancelled" && <><button className="btn main big" onClick={() => start(visit.id)}>J'ai fini, je raconte</button>
-          <button className="btn big" onClick={() => { setStarted(null); setMode("form"); }}>Remplir à la main</button></>}</>
+          <button className="btn big" onClick={() => { setStarted(null); setMode("form"); }}>Remplir à la main</button>
+          {phone && <button className="btn big" onClick={() => ringPhone(visit.id)}>Recevoir l'appel au téléphone</button>}</>}</>
+      : mode === "phone" ? <PhoneScreen visit={visit} onScreen={() => start(visit.id)} onDone={() => { setMode(null); setOpen(null); setCalm(true); reload(); setNotice("Compte rendu envoyé au bureau. Bonne route !"); }} />
       : mode === "call" ? <CallScreen visit={visit} onDone={finished} onForm={(facts, transcript) => {
           setStarted(facts && { ...facts, id: "", visitId: visit.id, source: "voice", transcript, createdAt: "" }); setMode("form"); }} />
       : <ReportForm visit={visit} initial={started} onDone={finished} />}
