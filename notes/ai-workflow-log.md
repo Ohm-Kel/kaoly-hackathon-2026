@@ -121,7 +121,33 @@ Conversation and briefing were assigned to a second AI coding agent, GPT Astra.
 
 **Verification:** a separate script rereads the raw files and compares all 190 visits. The TypeScript ranking matched Python
 on 300 of 300 test cases, and stock on 245 of 245 parts. The endpoints were tested locally with Paris, Lyon and invalid
-IDs. Public deployment had not been tested when this was written.
+IDs. The public results are below.
+
+## Public deployment test
+
+**Site:** premier-passage.vercel.app, tested 19 December 2026 from 12:47. The intelligence checks only read data. No report,
+document or visit status was saved.
+
+| Check on the public site | Result |
+|---|---|
+| Smoke test (`scripts/data/smoke_test.mjs`): Paris, Lyon and invalid requests | 16 of 16 passed |
+| Visit facts and history against our export | 190 of 190 identical |
+| Preflight against our export, requested one visit at a time | 190 of 190 identical |
+| Our export against the raw company files | 190 of 190 match |
+| Parts suggestions for every visit with a recorded problem | 95 of 95 identical to the local result. The other 95 visits have no symptom and correctly return an error |
+| Stock lines shown in those suggestions, against the raw stock files | 560 of 560 correct |
+| Part references and source record IDs in those suggestions | All exist in the raw files |
+| Lundi | Five actions, with the same counts and amounts as the final results below |
+| Briefing | One Paris and one Lyon visit returned; unknown ID refused |
+| Pages | All five load. The dispatcher, Lundi and technician pages call the intelligence APIs |
+| Conversation, Lyon, part code given | Report completed only after an explicit yes |
+| Conversation, Lyon, part code unknown | No code invented; the part is noted for the office to check |
+
+**Not covered:** microphone and ringing on a real phone, and saving and approving a report on the public site. Those would
+have changed the shared demo data.
+
+**Change of provider:** the conversation uses the OpenAI API (default model GPT-4.1). Claude Code built the intelligence layer,
+but no Claude model runs inside the deployed product.
 
 ## Final results
 
