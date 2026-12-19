@@ -1,6 +1,6 @@
 import type { InterventionPacket } from "@/lib/types";
 import { TYPE } from "@/lib/ui/labels";
-import { partLabel } from "./parts";
+import { partLabel } from "@/lib/intelligence/parts";
 
 /** Keep field notes attributed. Preflight contains suggestions, no approvals. */
 export function buildBrief(visit: InterventionPacket): string {
@@ -8,7 +8,7 @@ export function buildBrief(visit: InterventionPacket): string {
   const lines = [
     equipment ? [equipment.type, equipment.brand, equipment.model, equipment.id, equipment.location].filter(Boolean).join(" · ")
       : "Équipement à identifier sur place.",
-    [TYPE[visit.type], visit.problem].filter(Boolean).join(" — "),
+    [TYPE[visit.type], visit.problem ?? (visit.type === "depannage" ? "Symptôme non renseigné" : null)].filter(Boolean).join(" — "),
   ];
   if (visit.status === "cancelled") lines.unshift("Visite annulée.");
   if (necessity.status === "to_check") lines.push(necessity.reason);

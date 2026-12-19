@@ -56,17 +56,24 @@ test("route validates requests before calling Claude and handles provider failur
   assert.equal((await ask({ visitId, messages: [] })).status, 503);
   process.env.ANTHROPIC_API_KEY = "unit-test";
   let content = JSON.stringify(turn);
-  let request;
+  let request: { messages: { content: string }[] } | undefined;
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
     request = JSON.parse(String(init.body));
     if (!content) throw new Error("offline");
     return Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: content }] });
   });
-  for (const branch of ["Paris", "Lyon"]) {
-    const visit = visits.find(v => v.branch === branch)!;
+  const sample = visits.filter(v => v.problem === null || v.id === "PLAN-2026-0055" || v.id === visitId);
+  assert.ok(sample.some(v => v.id === "PLAN-2026-0055"));
+  assert.deepEqual(new Set(sample.map(v => v.branch)), new Set(["Paris", "Lyon"]));
+  for (const visit of sample) {
     const response = await ask({ visitId: visit.id, messages });
     assert.deepEqual(await response.json(), validateTurn(turn, messages));
-    assert.match(JSON.stringify(request), new RegExp(visit.id));
+    assert.ok(request);
+    const { intervention } = JSON.parse(request.messages[0].content);
+    assert.equal(intervention.id, visit.id);
+    assert.equal(intervention.status, visit.status);
+    assert.equal(intervention.problem, visit.problem);
+    if (visit.expectedPart) assert.ok(intervention.brief.includes(visit.expectedPart));
   }
   content = "{";
   assert.equal((await ask({ visitId, messages })).status, 502);
