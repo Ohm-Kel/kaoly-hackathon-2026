@@ -1,14 +1,14 @@
 "use client";
+import { CircleAlert, Keyboard, Mic, SendHorizontal } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConversationReply, Draft, Message, Report, ReportFacts, Visit } from "../types";
 import { call, useApi } from "./api";
+import { Button, cardClass, cn, Disclosure, Facts, Failure, inputClass } from "./kit";
+import { OUTCOME, UNSURE } from "./labels";
+import { VoiceOrb, type OrbState } from "./VoiceOrb";
 import { canListen, listen, speak } from "./voice";
 
 type Phase = "thinking" | "speaking" | "listening" | "waiting" | "sending" | "failed";
-const PHASE: Record<Phase, string> = {
-  thinking: "L'assistant réfléchit", speaking: "L'assistant parle", listening: "Je t'écoute",
-  waiting: "À toi de répondre", sending: "Envoi au bureau", failed: "La réponse n'est pas passée",
-};
 const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
 /** The spoken report. Typing works at any moment, and the tap form is always one button away. */
@@ -22,13 +22,13 @@ export function CallScreen({ visit, onDone, onForm }: {
   const [heard, setHeard] = useState("");
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [micOn, setMicOn] = useState(false); // the browser says when the microphone really starts
   const [voice, setVoice] = useState(true); // false once the microphone is refused or missing
   const [facts, setFacts] = useState<ReportFacts | null>(null);
   const mic = useRef<ReturnType<typeof listen> | null>(null);
   const hush = useRef<() => void>(() => {});
   const turn = useRef(0); // ignores whatever comes back after a newer turn or after leaving
   const retry = useRef<() => void>(() => {});
-  const end = useRef<HTMLDivElement>(null);
   const done = useRef(onDone);
   done.current = onDone;
 
@@ -48,14 +48,14 @@ export function CallScreen({ visit, onDone, onForm }: {
   const hear = useCallback(() => {
     const id = turn.current;
     if (!canListen()) { setVoice(false); setPhase("waiting"); return; }
-    setHeard(""); setPhase("listening");
-    mic.current = listen((t) => turn.current === id && setHeard(t), (text, problem) => {
+    setHeard(""); setMicOn(false); setPhase("listening");
+    mic.current = listen((t) => { if (turn.current === id) { setMicOn(true); setHeard(t); } }, (text, problem) => {
       if (turn.current !== id) return;
       mic.current = null;
       if (text) return answer.current(text);
       if (problem === "not-allowed" || problem === "service-not-allowed" || problem === "audio-capture") setVoice(false);
       setHeard(""); setPhase("waiting");
-    });
+    }, () => turn.current === id && setMicOn(true));
   }, []);
 
   const ask = useCallback(async (history: Message[]) => {
@@ -76,7 +76,6 @@ export function CallScreen({ visit, onDone, onForm }: {
 
   answer.current = (text) => { const t = text.trim(); if (t) { setTyped(""); ask([...messages, { role: "technician", text: t }]); } };
   useEffect(() => { ask([]); return () => { turn.current++; quiet(); }; }, [ask]);
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages, heard]);
 
   const last = messages.at(-1);
   const open = phase === "speaking" || phase === "listening" || phase === "waiting";
@@ -90,26 +89,46 @@ export function CallScreen({ visit, onDone, onForm }: {
     return { ...p, score: (p.ref === visit.expectedPart ? 10 : 0) + (hits ? hits * 2 + (brand && words.includes(brand) ? 3 : 0) : 0) };
   }).filter((p) => p.score > 0).sort((a, b) => b.score - a.score).slice(0, 4);
 
-  return <div className="stack">
-    <div className="row between callbar" role="status"><b>{PHASE[phase]}</b>{phase === "listening" && <span className="mic" aria-hidden />}</div>
-    <div className="talk" aria-live="polite">
-      {messages.map((m, i) => <p key={i} className={m.role}>{m.text}</p>)}
-      {heard && <p className="technician draft">{heard}</p>}
-      <div ref={end} />
+  const orb: OrbState = phase === "thinking" ? (messages.length ? "processing" : "connecting") : phase === "listening" ? (micOn ? "listening" : "opening")
+    : phase === "waiting" ? (review ? "confirm" : "waiting") : phase === "failed" ? "error" : phase;
+  const earlier = messages.slice(0, last?.role === "assistant" ? -1 : undefined);
+  const label = (ref: string) => catalogue.find((p) => p.ref === ref)?.label ?? ref;
+
+  return <div className="grid gap-5">
+    <div className="on-navy grid justify-items-center gap-4 rounded-2xl bg-navy px-5 pt-7 pb-6 text-center text-white">
+      <VoiceOrb state={orb} />
+      <div aria-live="polite" className="w-full">
+        {last?.role === "assistant" && !review && <p className="text-xl leading-snug font-medium whitespace-pre-line wrap-anywhere">{last.text}</p>}
+        {last?.role === "assistant" && review && <p className="text-xl font-medium">C'est bien ça ?</p>}
+        {last?.role === "technician" && <p className="text-navy-mute wrap-anywhere">« {last.text} »</p>}
+        {heard && <p className="mt-3 text-[#5eead4] wrap-anywhere">« {heard} »</p>}
+      </div>
+      {voice && phase === "listening" && micOn && <Button size="touch" className="w-full" onClick={() => mic.current?.stop()}>J'ai fini de parler</Button>}
+      {voice && phase === "waiting" && !review && <Button variant="primary" size="touch" className="w-full" onClick={hear}><Mic className="size-5" aria-hidden />Parler</Button>}
     </div>
-    {error && <div className="err" role="alert">{error}</div>}
-    {phase === "failed" && <button type="button" className="btn main big" onClick={() => retry.current()}>Réessayer</button>}
-    {likely.length > 0 && <div className="stack" role="group" aria-label="Pièces possibles"><b>Choisis la pièce posée</b>
-      {likely.map((p) => <button type="button" className="btn" key={p.ref} onClick={() => answer.current(p.ref.startsWith("FLUID-") ? `La pièce posée est ${p.ref}` : `La pièce posée est ${p.ref}, une seule`)}>{p.ref.startsWith("FLUID-") ? "" : "1 × "}{p.label}<span className="small mute">&nbsp;({p.ref})</span></button>)}
-      <button type="button" className="btn" onClick={() => answer.current("Je n'ai pas la référence")}>Aucune de celles-ci</button></div>}
-    {review && open && <button type="button" className="btn main big" onClick={() => answer.current("Oui, je confirme")}>Oui, je confirme</button>}
-    {voice && phase === "waiting" && <button type="button" className="btn main big" onClick={hear}>Parler</button>}
-    {voice && phase === "listening" && <button type="button" className="btn big" onClick={() => mic.current?.stop()}>J'ai fini de parler</button>}
-    {!voice && <p className="small mute" style={{ margin: 0 }}>Le micro n'est pas disponible ici. Réponds par écrit, c'est pareil.</p>}
-    <form className="row" onSubmit={(e) => { e.preventDefault(); if (open) answer.current(typed); }}>
-      <input style={{ flex: "1 1 180px", width: "auto" }} aria-label="Répondre par écrit" placeholder="Ou écris ta réponse" value={typed} maxLength={1000}
+    {error && <Failure message={error} />}
+    {phase === "failed" && <Button variant="primary" size="touch" onClick={() => retry.current()}>Réessayer</Button>}
+    {review && last && <section className={cn(cardClass, "grid animate-enter gap-4 p-4")} aria-label="Compte rendu à confirmer">
+      <h2 className="text-lg font-semibold">Compte rendu à confirmer</h2>
+      {facts && <Facts items={[["Résultat", OUTCOME[facts.outcome]], ["Temps sur place", facts.minutes ? `${facts.minutes} min` : "Non précisé"],
+        ["Pièces", facts.parts.length ? <ul>{facts.parts.map((p) => <li key={p.ref}>{p.ref.startsWith("FLUID-") ? `${p.qty.toLocaleString("fr-FR")} kg` : `${p.qty} ×`} {label(p.ref)} <span className="text-mute">({p.ref})</span>
+          {!p.certain && <span className="flex items-center gap-1 font-medium text-warn-ink"><CircleAlert className="size-4" aria-hidden />Référence à vérifier au bureau</span>}</li>)}</ul> : "Aucune pièce avec référence"],
+        ["À vérifier", facts.summary?.startsWith(UNSURE) && <span className="font-medium text-warn-ink">{facts.summary.replace(UNSURE, "")}</span>],
+        ["Remarques", facts.observations]]} />}
+      <p className="border-t border-line pt-3 text-sm whitespace-pre-line text-mute wrap-anywhere">{last.text}</p>
+      {open && <><Button variant="primary" size="touch" onClick={() => answer.current("Oui, je confirme")}>Oui, je confirme</Button>
+        {voice && phase === "waiting" && <Button size="touch" onClick={hear}><Mic className="size-5" aria-hidden />Corriger à voix haute</Button>}</>}</section>}
+    {likely.length > 0 && <div className="grid gap-2" role="group" aria-label="Pièces possibles"><p className="font-semibold">Choisis la pièce posée</p>
+      {likely.map((p) => <Button size="touch" className="justify-start text-left" key={p.ref} onClick={() => answer.current(p.ref.startsWith("FLUID-") ? `La pièce posée est ${p.ref}` : `La pièce posée est ${p.ref}, une seule`)}>
+        <span className="min-w-0 py-2 wrap-anywhere">{p.ref.startsWith("FLUID-") ? "" : "1 × "}{p.label}<span className="block text-sm font-normal text-mute">{p.ref}</span></span></Button>)}
+      <Button size="touch" onClick={() => answer.current("Je n'ai pas la référence")}>Aucune de celles-ci</Button></div>}
+    {!voice && <p className="text-sm text-mute">Le micro n'est pas disponible ici. Réponds par écrit, c'est pareil.</p>}
+    <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (open) answer.current(typed); }}>
+      <input className={cn(inputClass, "min-h-13 min-w-0 flex-1 rounded-xl sm:text-base!")} aria-label="Répondre par écrit" placeholder="Ou écris ta réponse" value={typed} maxLength={1000}
         onChange={(e) => { setTyped(e.target.value); if (phase === "listening") { mic.current?.cancel(); mic.current = null; setHeard(""); setPhase("waiting"); } }} />
-      <button className="btn" disabled={!open || !typed.trim()}>Envoyer</button></form>
-    <button type="button" className="btn" disabled={phase === "sending"} onClick={() => onForm(facts, messages)}>Remplir à la main</button>
+      <Button type="submit" size="touch" aria-label="Envoyer" disabled={!open || !typed.trim()}><SendHorizontal className="size-5" aria-hidden /></Button></form>
+    {earlier.length > 0 && <Disclosure label="Début de la conversation"><ol className="grid gap-2 text-sm">{earlier.map((m, i) => <li key={i} className={cn("max-w-[88%] rounded-xl px-3 py-2 whitespace-pre-line wrap-anywhere", m.role === "assistant" ? "justify-self-start border border-line bg-card" : "justify-self-end bg-teal-soft")}>
+      <span className="sr-only">{m.role === "assistant" ? "Assistant : " : "Toi : "}</span>{m.text}</li>)}</ol></Disclosure>}
+    <Button variant="ghost" size="touch" disabled={phase === "sending"} onClick={() => onForm(facts, messages)}><Keyboard className="size-5" aria-hidden />Remplir à la main</Button>
   </div>;
 }

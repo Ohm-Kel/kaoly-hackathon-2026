@@ -3,7 +3,7 @@
 interface Recognition {
   lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null;
+  onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null; onstart: (() => void) | null;
   start(): void; abort(): void; stop(): void;
 }
 type Ctor = new () => Recognition;
@@ -34,12 +34,13 @@ export function speak(text: string, then: () => void): () => void {
   return () => { over = true; clearTimeout(timer); speechSynthesis.cancel(); };
 }
 
-/** Listens to one answer. `done` gets the text ("" if nothing was heard) or an error code. */
-export function listen(partial: (text: string) => void, done: (text: string, error: string | null) => void): { stop(): void; cancel(): void } {
+/** Listens to one answer. `done` gets the text ("" if nothing was heard) or an error code. `started` runs once the microphone is really on. */
+export function listen(partial: (text: string) => void, done: (text: string, error: string | null) => void, started?: () => void): { stop(): void; cancel(): void } {
   const C = ctor()!, r = new C();
   let text = "", error: string | null = null, live = true;
   r.lang = "fr-FR"; r.interimResults = true; r.continuous = false;
   r.onresult = (e) => { text = Array.from(e.results, (x) => x[0].transcript).join(" ").trim(); if (live) partial(text); };
+  r.onstart = () => { if (live) started?.(); };
   r.onerror = (e) => { error = e.error; };
   r.onend = () => { if (live) { live = false; done(text, error); } };
   try { r.start(); } catch { live = false; setTimeout(() => done("", "start"), 0); }
