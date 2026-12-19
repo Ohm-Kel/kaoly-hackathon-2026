@@ -1,4 +1,5 @@
-/** The "something to approve" email. Server-side only. The only address ever written to is DEMO_EMAIL. */
+/** The "something to approve" email. Server-side only. Two fixed addresses, never one typed by a visitor:
+ *  DEMO_EMAIL plays the office and the CEO, DEMO_CLIENT_EMAIL plays every customer. */
 import type { Doc } from "./db/documents";
 import { list, put } from "./db/store";
 import type { LateLetter } from "./relances";
@@ -33,8 +34,8 @@ type Letter = { subject: string; text: string; html: string };
 export const siteUrl = () => `https://${env("VERCEL_PROJECT_PRODUCTION_URL") || "premier-passage.vercel.app"}`;
 export const mailReady = () => !!(env("BREVO_API_KEY") && env("MAIL_FROM") && env("DEMO_EMAIL"));
 /** Sends one letter to the demonstration mailbox. `id` names the notice, so that the same one is not repeated within `quiet` ms. Never throws. */
-async function send(id: string, visitId: string, letter: Letter, quiet: number, sender = "Brévane IA"): Promise<boolean> {
-  const key = env("BREVO_API_KEY"), from = env("MAIL_FROM"), to = env("DEMO_EMAIL");
+async function send(id: string, visitId: string, letter: Letter, quiet: number, sender = "Brévane IA", client = false): Promise<boolean> {
+  const key = env("BREVO_API_KEY"), from = env("MAIL_FROM"), to = (client && env("DEMO_CLIENT_EMAIL")) || env("DEMO_EMAIL");
   if (!key || !from || !to) return false;
   try {
     const now = Date.now();
@@ -54,7 +55,7 @@ async function send(id: string, visitId: string, letter: Letter, quiet: number, 
 }
 /** A plain letter: who it is for, a few lines, one button. */
 function letter(subject: string, forWhom: string, title: string, lines: string[], button: [label: string, link: string], about = "Démonstration, entreprise fictive."): Letter {
-  const note = `${about} Ce message est destiné à : ${forWhom}. Il arrive dans la boîte de l'équipe.`;
+  const note = `${about} Ce message est destiné à : ${forWhom}. Il arrive dans une boîte de démonstration.`;
   return { subject, text: [title, "", ...lines, "", `${button[0]} : ${button[1]}`, "", note].join("\n"),
     html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#232522;max-width:520px"><h1 style="font-size:20px;margin:0 0 16px">${html(title)}</h1>${lines.map((l) => `<p style="margin:0 0 8px">${html(l)}</p>`).join("")}<p style="margin:24px 0"><a href="${html(button[1])}" style="background:#2d2f2b;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none">${html(button[0])}</a></p><p style="font-size:13px;color:#666">${html(note)}</p></div>` };
 }
@@ -77,7 +78,7 @@ export const mailNoReport = (visit: Visit, calls: number) => send(`MAIL-SANS-CR-
 /** The approved document, as the customer receives it. */
 export const mailClient = (draft: Draft, customer: string) => send(`MAIL-CLIENT-${draft.id}`, draft.visitId, letter(`Brévane Froid & Cuisine : votre ${name(draft).toLowerCase()} de ${euros(draft.totalHT ?? 0)} HT`, `le client ${customer}`, `Bonjour, voici votre ${name(draft).toLowerCase()}`,
   [...draft.lines.filter((l) => l.amount > 0).map((l) => `${l.label} : ${euros(l.amount)} HT`), `Total : ${euros(draft.totalHT ?? 0)} HT`, ...(draft.kind === "quote" ? ["Vous pouvez l'accepter ou le refuser en un clic."] : [])],
-  [draft.kind === "quote" ? "Voir et répondre au devis" : "Voir la facture", `${siteUrl()}/client/${clientToken(draft.id)}`]), 60_000);
+  [draft.kind === "quote" ? "Voir et répondre au devis" : "Voir la facture", `${siteUrl()}/client/${clientToken(draft.id)}`]), 60_000, "Brévane Froid & Cuisine", true);
 
 /* Other companies: the same letters under their own name. During the demonstration they also arrive in our mailbox only. */
 const TRIAL = "Démonstration Premier Passage.";
@@ -86,12 +87,12 @@ const docName = (d: JobDoc) => d.key === "facture" ? "Facture" : "Devis";
 export const mailCompanyOffice = (c: Company, job: JobRow, client: Client) => job.docs.length ? send(`MAIL-${job.id}`, c.id, letter(`À valider : ${job.docs.map((d) => `${docName(d).toLowerCase()} ${price(d)}`).join(" et ")}, ${client.name}`, `le bureau de ${c.name} (${c.office})`, client.name,
   [`${OUTCOME[job.report!.outcome]}, ${job.subject}`, ...job.docs.map((d) => `${docName(d)} : ${price(d)}`)], ["Ouvrir l'espace", `${siteUrl()}/espace`], TRIAL), 30_000, c.name) : Promise.resolve(false);
 export const mailCompanyClient = (c: Company, job: JobRow, doc: JobDoc, client: Client) => send(`MAIL-${job.id}-${doc.key}`, c.id, letter(`${c.name} : votre ${docName(doc).toLowerCase()} de ${price(doc)}`, `le client ${client.name}${client.email ? ` (${client.email})` : ""}`, `Bonjour, voici votre ${docName(doc).toLowerCase()}`,
-  [...doc.lines.map((l) => `${l.label} : ${euros(l.amount)} HT`), `Total : ${price(doc)}`], [doc.key === "devis" ? "Voir et répondre au devis" : "Voir la facture", `${siteUrl()}/client/${clientToken(`${job.id}#${doc.key}`)}`], TRIAL), 60_000, c.name);
+  [...doc.lines.map((l) => `${l.label} : ${euros(l.amount)} HT`), `Total : ${price(doc)}`], [doc.key === "devis" ? "Voir et répondre au devis" : "Voir la facture", `${siteUrl()}/client/${clientToken(`${job.id}#${doc.key}`)}`], TRIAL), 60_000, c.name, true);
 export const mailCompanyReminder = (c: Company, who: "bureau" | "direction", lines: string[], quiet: number) => {
   const title = `${lines.length} point${lines.length > 1 ? "s attendent" : " attend"} ${who === "bureau" ? "le bureau" : "votre décision"}`;
   return send(`MAIL-${c.id}-rappel-${who}`, c.id, letter(`Rappel : ${title}`, who === "bureau" ? `le bureau de ${c.name} (${c.office})` : `la direction de ${c.name} (${c.ceo})`, title, [...lines.slice(0, 8), ...(lines.length > 8 ? [`Et ${lines.length - 8} de plus.`] : [])], ["Ouvrir l'espace", `${siteUrl()}/espace`], TRIAL), quiet, c.name);
 };
 /** A payment reminder, after a person has read it. */
 export const mailLate = (l: LateLetter) => send(`MAIL-RELANCE-${l.customerId}`, "", { subject: l.subject, text: [...l.body, "", lateNote(l)].join("\n\n"),
-  html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#232522;max-width:560px">${l.body.map((p) => `<p>${html(p).replace(/\n/g, "<br>")}</p>`).join("")}<p style="font-size:13px;color:#666">${html(lateNote(l))}</p></div>` }, 24 * HOUR, "Brévane Froid & Cuisine");
-const lateNote = (l: LateLetter) => `Démonstration, entreprise fictive. Ce message est destiné au client ${l.customer}. Il arrive dans la boîte de l'équipe.`;
+  html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#232522;max-width:560px">${l.body.map((p) => `<p>${html(p).replace(/\n/g, "<br>")}</p>`).join("")}<p style="font-size:13px;color:#666">${html(lateNote(l))}</p></div>` }, 24 * HOUR, "Brévane Froid & Cuisine", true);
+const lateNote = (l: LateLetter) => `Démonstration, entreprise fictive. Ce message est destiné au client ${l.customer}. Il arrive dans une boîte de démonstration.`;
