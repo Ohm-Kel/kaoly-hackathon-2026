@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { expectedEnd } from "./durations";
 import test from "node:test";
+import { toCsv } from "./accounting";
 import visits from "@/data/visits.json";
 import { checkVisit } from "./connect";
 import { buildDrafts } from "./pricing/drafts";
@@ -62,4 +63,12 @@ test("the AI calls after the usual time from the arrival, otherwise at the end o
   const v = { branch: "Lyon", type: "depannage", date: "2026-12-01", slot: "13:30-15:30" } as const;
   assert.equal(expectedEnd(v), "2026-12-01T15:30"); assert.equal(expectedEnd(v, "2026-12-01T13:40"), "2026-12-01T15:25");
   assert.equal(expectedEnd({ ...v, type: "installation" }, "2026-12-01T13:40"), "2026-12-01T23:59");
+});
+test("the accounting file opens in Excel and never runs a customer's name", () => {
+  const base = { id: "D1", kind: "invoice" as const, visitId: "V1", lines: [{ label: "Déplacement" }, { label: "Main-d'œuvre" }], decidedAt: "2026-12-01T23:30:00Z" };
+  const file = toCsv([{ ...base, client: { id: "C1", name: '=HYPERLINK("x");\nfin' }, totalHT: 1140.5 }, { ...base, client: null, totalHT: null }]);
+  const rows = parse(file.slice(1)).filter((r) => r.length);
+  assert.ok(file.startsWith("\uFEFF") && rows.length === 3 && rows.every((r) => r.length === 9));
+  assert.deepEqual(rows[1], ["D1", "Facture", "02/12/2026", "C1", `'=HYPERLINK("x"); fin`, "V1", "Déplacement, Main-d'œuvre", "1140,50", ""]);
+  assert.equal(rows[2][7], "");
 });

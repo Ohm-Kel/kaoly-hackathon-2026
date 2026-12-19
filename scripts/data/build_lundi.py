@@ -73,7 +73,7 @@ for v in open_.itertuples():
     if not parts and v.result == "resolu" and v.ref in CAT and re.search("rempla|change", v.plain):
         parts = [[v.ref, 1.0]]
     visits.append(dict(id=v.id, date=v.date.strftime("%Y-%m-%d"), deadline=(v.date.normalize() + CUTOFF).strftime("%Y-%m-%d"),
-                       branch="Paris" if v.branch == "Gennevilliers" else "Lyon", customer=names.get(v.client, v.client),
+                       branch="Paris" if v.branch == "Gennevilliers" else "Lyon", customerId=v.client, customer=names.get(v.client, v.client),
                        plan=plan_on(v.eq, v.date.normalize()), minutes=minutes(DUR.get(v.id)), parts=parts))
 
 # 2. Overdue with no reminder --------------------------------------------------------

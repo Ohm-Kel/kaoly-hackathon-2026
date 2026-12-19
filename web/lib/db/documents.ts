@@ -10,3 +10,6 @@ export async function documents(): Promise<Doc[]> {
     draft, visit: visits.find((v) => v.id === draft.visitId) ?? pastVisit(draft.visitId), report: reports.find((r) => r.id === draft.reportId) ?? null,
   }));
 }
+/** The same documents as another system reads them. */
+export const documentList = async (status: string) => (await documents()).filter((d) => d.draft.status === status).map(({ draft, visit }) => ({
+  id: draft.id, kind: draft.kind, visitId: draft.visitId, client: visit && { id: visit.customer.id, name: visit.customer.name }, lines: draft.lines, totalHT: draft.totalHT, status: draft.status, decidedBy: draft.decidedBy, decidedAt: draft.decidedAt, clientAnswer: draft.clientAnswer ?? null }));

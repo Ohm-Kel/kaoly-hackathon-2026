@@ -10,7 +10,7 @@ import { getInterventions, SNAPSHOT_DATE } from "./interventions";
 import { getPerformance } from "./performance";
 
 interface Uninvoiced {
-  id: string; date: string; deadline: string; branch: Branch; customer: string;
+  id: string; date: string; deadline: string; branch: Branch; customerId: string; customer: string;
   plan: Plan | null; minutes: number | null; parts: [ref: string, qty: number][];
 }
 interface Overdue {
@@ -68,7 +68,7 @@ export async function toRecover() {
 /** A past repair, in the shape the office screen knows. */
 export function pastVisit(id: string): Visit | null {
   const v = DATA.uninvoiced.find((x) => x.id === id);
-  return v ? { id, date: v.date, slot: "", branch: v.branch, status: "completed", type: "depannage", priority: "P3", customer: { id: "", name: v.customer, address: null }, equipment: null,
+  return v ? { id, date: v.date, slot: "", branch: v.branch, status: "completed", type: "depannage", priority: "P3", customer: { id: v.customerId, name: v.customer, address: null }, equipment: null,
     technician: { id: "", name: "" }, contract: v.plan ? { id: "", plan: v.plan } : null, problem: null, expectedPart: null, originId: null, dispatchNote: null } : null;
 }
 
