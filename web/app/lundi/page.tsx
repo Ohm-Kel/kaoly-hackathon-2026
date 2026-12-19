@@ -1,24 +1,25 @@
 "use client";
-import { ArrowDown, ArrowRight, Banknote, CalendarCheck, CalendarX2, Check, Clock, FileCheck2, PackageSearch, Receipt, Wrench, type LucideIcon } from "lucide-react";
+import { ArrowRight, Banknote, CalendarX2, Check, Clock, FileCheck2, PackageSearch, Receipt, Wrench, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { call, useApi } from "@/lib/ui/api";
-import { Badge, Button, buttonClass, cardClass, cn, Disclosure, Failure, IconTile, Loading, Page, type Tone } from "@/lib/ui/kit";
+import { Badge, Button, buttonClass, cn, Disclosure, Failure, IconTile, Loading, Page, type Tone } from "@/lib/ui/kit";
 import { euros } from "@/lib/ui/labels";
+import { Sphere } from "@/lib/ui/Sphere";
 import type { getLundi } from "@/lib/intelligence/lundi";
 type Data = Awaited<ReturnType<typeof getLundi>>;
 type Rec = Data["recommendations"][number];
-/** Coloured surface of each figure, one colour per subject. */
-const SURFACE: Record<Tone, string> = { neutral: "bg-card", brand: "bg-primary-soft", violet: "bg-violet-soft", good: "bg-good-soft", warn: "bg-warn-soft", bad: "bg-bad-soft" };
-/** What kind of matter each recommendation is. The figures always come from the service. */
-const KIND: Record<string, { name: string; unit: string; Icon: LucideIcon; tone: Tone }> = {
-  "REC-visites-a-verifier": { name: "Visites à revoir", unit: "retours semblent déjà faits", Icon: CalendarX2, tone: "warn" },
-  "REC-pieces-en-stock": { name: "Capacité des équipes", unit: "visites attendent une pièce notée en stock", Icon: PackageSearch, tone: "brand" },
-  "REC-factures-a-faire": { name: "Facturation possible", unit: "dépannages sans facture retrouvée", Icon: Receipt, tone: "good" },
-  "REC-relances": { name: "Trésorerie à encaisser", unit: "factures en retard sans relance", Icon: Banknote, tone: "violet" },
-  "REC-points-ouverts": { name: "Points ouverts", unit: "visites avec un point à traiter sur place", Icon: Wrench, tone: "neutral" },
+/** How each recommendation is named. The figures always come from the service. */
+const KIND: Record<string, { name: string; Icon: LucideIcon; tone: Tone }> = {
+  "REC-visites-a-verifier": { name: "Retours à vérifier", Icon: CalendarX2, tone: "brand" },
+  "REC-pieces-en-stock": { name: "Interventions à débloquer", Icon: PackageSearch, tone: "warn" },
+  "REC-factures-a-faire": { name: "Réparations à facturer", Icon: Receipt, tone: "brand" },
+  "REC-relances": { name: "Créances à relancer", Icon: Banknote, tone: "brand" },
+  "REC-points-ouverts": { name: "Points ouverts", Icon: Wrench, tone: "stone" },
 };
-const kind = (r: Rec) => KIND[r.id] ?? { name: r.owner, unit: r.title, Icon: FileCheck2, tone: "neutral" as Tone };
+const kind = (r: Rec) => KIND[r.id] ?? { name: r.owner, Icon: FileCheck2, tone: "neutral" as Tone };
+const whole = (n: number) => Math.round(n).toLocaleString("fr-FR").replace(/\s/g, "\u00a0");
+const figure = "font-semibold tracking-[-0.045em] whitespace-nowrap tabular-nums";
 
 export default function Lundi() {
   const { data, error, reload } = useApi<Data>("/api/lundi", 10000);
@@ -28,29 +29,42 @@ export default function Lundi() {
     setBusy(true); setProblem(null);
     try { await call(`/api/recommendations/${id}`, { decision }); reload(); } catch (e) { setProblem((e as Error).message); } finally { setBusy(false); }
   }
-  const docs = data?.pendingDocuments;
-  const decided = data?.recommendations.filter((r) => r.status !== "pending").length ?? 0;
-  return <Page icon={CalendarCheck} tone="warn" width="max-w-6xl" title="À décider cette semaine" intro={data ? `Calculé sur les données de Brévane au ${new Date(`${data.snapshotDate}T12:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }).replace(/^1 /, "1er ")}. Chaque point cite ses sources.` : "Chaque point cite ses sources."}>
+  const docs = data?.pendingDocuments, recs = data?.recommendations ?? [];
+  const decided = recs.filter((r) => r.status !== "pending").length;
+  const late = recs.find((r) => r.id === "REC-relances"), bill = recs.find((r) => r.id === "REC-factures-a-faire");
+  const rest = recs.filter((r) => r !== late && r !== bill);
+  return <Page width="max-w-[88rem]" title="Lundi" lead="Vos décisions prioritaires" intro={data ? `Calculé sur les données de Brévane au ${new Date(`${data.snapshotDate}T12:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }).replace(/^1 /, "1er ")}. Chaque point cite ses sources.` : "Chaque point cite ses sources."}>
     {(error || problem) && <Failure message={(problem ?? error)!} retry={reload} />}
     {!data && !error && <Loading label="Chargement des décisions" />}
     {data && docs && <>
-      <section aria-label="Chiffres de la semaine" className="grid gap-2"><ul className="grid grid-cols-2 gap-3 lg:grid-cols-5">{data.recommendations.map((r) => { const { name, unit, Icon, tone } = kind(r); return <li key={r.id} className="last:col-span-2 lg:last:col-span-1">
-        <a href={`#${r.id}`} className={cn("tint group grid h-full content-start gap-1 rounded-2xl border border-line p-4 transition hover:-translate-y-0.5 hover:shadow-lift motion-reduce:hover:translate-y-0", SURFACE[tone])}>
-          <span className="flex items-start justify-between"><IconTile icon={Icon} tone={tone} className={cn(tone !== "neutral" && "bg-card!")} /><ArrowDown className="size-4 text-mute opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden /></span>
-          <span className="mt-2 text-sm font-medium">{name}</span><span className="text-3xl leading-none font-semibold tracking-[-0.03em] tabular-nums">{r.count.toLocaleString("fr-FR")}</span><span className="mt-1 text-xs text-mute">{unit}</span></a></li>; })}</ul>
-        <p className="text-xs text-mute">Ces chiffres mesurent des choses différentes. Ils ne s'additionnent pas.</p></section>
-      <div className={cn(cardClass, "flex flex-wrap items-center gap-3 p-4")}><IconTile icon={FileCheck2} tone="good" /><p className="min-w-0 flex-1 basis-52 font-medium">{docs.count ? `${docs.count} document${docs.count > 1 ? "s" : ""} à valider au bureau` : "Aucun document en attente au bureau"}{docs.count > 0 && <span className="font-normal text-mute">, {euros(docs.totalHT)} HT</span>}</p>
-        <Link className={buttonClass()} href="/bureau">Ouvrir les documents<ArrowRight className="size-4" aria-hidden /></Link></div>
-      <section className="grid gap-3" aria-labelledby="actions"><div className="flex flex-wrap items-baseline justify-between gap-2"><h2 id="actions" className="text-base font-semibold">Actions proposées</h2><p className="text-sm text-mute">{decided} sur {data.recommendations.length} décidées</p></div>
-        <ol className={cn(cardClass, "divide-y divide-line")}>{data.recommendations.map((r) => <li key={r.id} id={r.id} className="scroll-mt-20 p-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl target:bg-primary-soft/50 sm:p-6 lg:scroll-mt-4"><article aria-labelledby={`${r.id}-t`} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-8">
-          <div className="flex min-w-0 gap-4"><IconTile icon={kind(r).Icon} tone={kind(r).tone} className="max-sm:hidden" />
-            <div className="grid min-w-0 gap-2"><div><p className="text-xs font-medium text-mute">{kind(r).name}</p><h3 id={`${r.id}-t`} className="text-[1.0625rem] leading-snug font-semibold tracking-[-0.01em]">{r.title}</h3></div>
-              <p className="text-sm text-mute">{r.why}</p><p className="text-sm"><b className="font-semibold">{r.owner} : </b>{r.action}</p>
-              <Disclosure label={r.evidence.length > 1 ? `Voir les ${r.evidence.length} premiers dossiers` : "Voir le dossier"}><ul className="divide-y divide-line rounded-lg border border-line text-sm">{r.evidence.map((e) => <li key={e.sourceIds.join()} className="px-3 py-2.5 wrap-anywhere">{e.sourceIds[0].startsWith("PLAN-") ? <Link className="font-medium text-primary-ink underline underline-offset-2" href={`/regulation?visite=${e.sourceIds[0]}`}>{e.text}</Link> : e.text}<span className="block text-xs text-mute">{e.sourceIds.join(", ")}</span></li>)}</ul></Disclosure>
-              <p className="text-xs text-mute">{r.caution}</p></div></div>
-          <div className="grid content-start gap-3 sm:pl-13 lg:pl-0">{r.amount && <p><span className="block text-2xl font-semibold tracking-[-0.02em] tabular-nums">{euros(r.amount.value)}</span><span className="text-xs text-mute">{r.amount.label}</span></p>}
-            {r.status === "pending" ? <><Badge tone="neutral" icon={Clock}>Proposé, à décider</Badge><div className="flex flex-wrap gap-2 lg:grid"><Button variant="primary" disabled={busy} onClick={() => decide(r.id, "approved")}>À faire cette semaine</Button><Button disabled={busy} onClick={() => decide(r.id, "rejected")}>Pas maintenant</Button></div></>
+      <section aria-label="Chiffres de la semaine" className="grid gap-5">
+        <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)]">
+          {late?.amount && <a href={`#${late.id}`} className="glass group relative flex min-h-52 items-center rounded-3xl p-6 pt-10 transition-shadow hover:shadow-lift sm:min-h-60 sm:p-10">
+            <span className="relative z-10 min-w-0"><span className={cn(figure, "block text-[3rem] leading-none sm:text-7xl xl:text-[5.25rem]")}>{whole(late.amount.value)} €</span>
+              <span className="mt-4 block max-w-[17rem] sm:max-w-none sm:text-lg">Créances en retard sans relance enregistrée · TTC</span><span className="mt-1 block text-accent-ink sm:text-lg">{late.count.toLocaleString("fr-FR")} factures · Paris</span></span>
+            <Sphere name="documents" eager className="absolute! -top-9 right-4 w-20 sm:top-auto sm:right-8 sm:w-36 md:w-48 xl:-top-14 xl:right-14 xl:w-[17rem]" /></a>}
+          {bill?.amount && <a href={`#${bill.id}`} className="glass group flex items-center rounded-3xl p-6 transition-shadow hover:shadow-lift sm:p-10 lg:p-8 xl:p-10">
+            <span><span className={cn(figure, "block text-[2.75rem] leading-none sm:text-6xl")}>{whole(bill.amount.value)} € <span className="text-2xl font-normal tracking-normal sm:text-3xl">HT</span></span>
+              <span className="mt-4 block sm:text-lg">{bill.count.toLocaleString("fr-FR")} réparations à facturer</span><span className="mt-1 block text-sm text-mute">Estimé selon la grille tarifaire</span></span></a>}
+        </div>
+        <ul className="grid border-b border-line max-sm:divide-y max-sm:divide-line sm:grid-cols-3 sm:divide-x sm:divide-line sm:pb-5">{rest.map((r) => <li key={r.id}>
+          <a href={`#${r.id}`} className="group flex items-center gap-4 rounded-lg py-3 sm:px-5 xl:gap-6 xl:px-8"><span className={cn(figure, "min-w-12 text-4xl leading-none xl:text-5xl")}>{r.count.toLocaleString("fr-FR")}</span>
+            <span className="border-l border-field/60 py-1 pl-4 leading-snug underline-offset-4 decoration-accent group-hover:underline xl:pl-6 xl:text-lg">{kind(r).name}</span></a></li>)}</ul>
+        <p className="text-sm text-mute">Ces chiffres mesurent des choses différentes. Ils ne s'additionnent pas.</p></section>
+      <section aria-labelledby="actions"><div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-line pb-4"><h2 id="actions" className="text-[1.75rem] leading-tight font-semibold tracking-[-0.03em] sm:text-4xl">À décider cette semaine</h2>
+        <p className="text-accent-ink sm:border-l sm:border-line sm:pl-6 sm:text-lg">{decided} sur {recs.length} décidées</p></div>
+        <ol>{recs.map((r) => <li key={r.id} id={r.id} className="scroll-mt-4 border-b border-line transition-colors target:bg-accent-soft/60"><article aria-labelledby={`${r.id}-t`} className="grid gap-5 py-6 sm:px-2 lg:grid-cols-[minmax(0,1fr)_15.5rem] lg:gap-12">
+          <div className="flex min-w-0 gap-4 sm:gap-7"><IconTile icon={kind(r).Icon} tone={kind(r).tone} size="xl" className="max-sm:hidden" />
+            <div className="grid min-w-0 gap-2.5"><h3 id={`${r.id}-t`} className="text-xl leading-snug font-semibold tracking-[-0.02em]">{r.title}</h3>
+              {r.amount && <p><b className="font-semibold tabular-nums">{euros(r.amount.value)}</b> <span className="text-mute">{r.amount.label}</span></p>}
+              <p className="max-w-3xl text-mute">{r.why}</p><p className="max-w-3xl"><b className="font-semibold">{r.owner} : </b>{r.action}</p>
+              <Disclosure label={r.evidence.length > 1 ? `Voir les ${r.evidence.length} premiers dossiers` : "Voir le dossier"}><ul className="max-w-3xl divide-y divide-line border-y border-line text-sm">{r.evidence.map((e) => <li key={e.sourceIds.join()} className="py-3 wrap-anywhere">{e.sourceIds[0].startsWith("PLAN-") ? <Link className="font-medium text-accent-ink underline underline-offset-2" href={`/regulation?visite=${e.sourceIds[0]}`}>{e.text}</Link> : e.text}<span className="block text-xs text-mute">{e.sourceIds.join(", ")}</span></li>)}</ul></Disclosure>
+              <p className="max-w-3xl text-sm text-mute">{r.caution}</p></div></div>
+          <div className="grid content-start gap-3 sm:pl-21 lg:pl-0">
+            {r.status === "pending" ? <><div className="flex flex-wrap gap-2 lg:grid"><Button variant="primary" className="min-h-12" disabled={busy} onClick={() => decide(r.id, "approved")}>À faire cette semaine</Button><Button disabled={busy} onClick={() => decide(r.id, "rejected")}>Pas maintenant</Button></div><p className="flex items-center gap-1.5 text-sm text-mute"><Clock className="size-3.5" aria-hidden />Proposé, à décider</p></>
               : <><Badge tone={r.status === "approved" ? "good" : "neutral"} icon={r.status === "approved" ? Check : Clock}>{r.status === "approved" ? "Décidé : à faire cette semaine" : "Reporté"}</Badge><div><Button disabled={busy} onClick={() => decide(r.id, r.status === "approved" ? "rejected" : "approved")}>{r.status === "approved" ? "Reporter" : "Finalement, à faire"}</Button></div></>}</div>
-        </article></li>)}</ol></section></>}
+        </article></li>)}</ol></section>
+      <div className="flex flex-wrap items-center justify-between gap-4"><p className="text-lg"><b className="font-semibold">{docs.count ? `${docs.count} document${docs.count > 1 ? "s" : ""} à valider au bureau` : "Aucun document en attente au bureau"}</b>{docs.count > 0 && <span className="text-mute">, {euros(docs.totalHT)} HT</span>}</p>
+        <Link className={buttonClass()} href="/bureau">Ouvrir les documents<ArrowRight className="size-4" aria-hidden /></Link></div></>}
   </Page>;
 }
