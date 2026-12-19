@@ -27,7 +27,7 @@ A technician in a van will not fill in another form. So the product calls them.
 | Who | Screen | What changes for them |
 |---|---|---|
 | Dispatcher (*Régulation*) | [Interventions](https://premier-passage.vercel.app/regulation) | Sees before departure whether the trip is needed, where the part is, and what else is open at this customer, with the source records |
-| Technician (*Technicien*) | [Technicien](https://premier-passage.vercel.app/technicien) | Gets a short briefing. If no report arrives by the end of the time slot, the AI calls and takes the report by voice |
+| Technician (*Technicien*) | [Technicien](https://premier-passage.vercel.app/technicien) | Gets a short briefing. Says "done" and tells the visit by voice, on screen or by phone. If they forget, the AI calls when the visit should be over and takes the report by voice |
 | Office (*Bureau*) | [Documents](https://premier-passage.vercel.app/bureau) | Gets an email, finds the invoice or quote already priced, then approves, corrects or refuses |
 | CEO (*Direction*) | [Lundi](https://premier-passage.vercel.app/lundi) | Five decisions for the week, with the evidence behind each one, and the signature on quotes above €20,000 |
 | Office and CEO | [Relances](https://premier-passage.vercel.app/relances) | One ready letter for each of the 20 Paris customers who owe the most on late invoices. A person reads it, then sends it |
@@ -56,6 +56,7 @@ To start again, press **Recommencer la démonstration** on the home page. Everyo
 - **Invoices** are written from the technician's report, using Brévane's rate card and contract rules.
 - **Replacement quotes** are written when the technician says a machine must be replaced. Brévane has no price list for new machines, so the proposed price is the middle of its own past quotes for that type of machine, shown with the usual range. The office adjusts it. Above €20,000, the CEO signs.
 - **The customer** gets the document from the office, never from the technician, and only after approval: an email with a private link, where a quote can be accepted or declined in one click. In this demo, that email goes to our own inbox.
+- **The AI calls at the right time.** The technician can tap "Je suis sur place" on arrival. The AI then calls once the usual time for that type of visit has passed at that branch, for example 1 h 45 for a repair in Lyon. By that time, 75% of past visits were finished; on the last three months, which the estimate had not seen, it was 74.7% of 4,987 visits in Paris and 77.0% of 1,410 in Lyon. Without an arrival, the AI waits for the end of the planned slot.
 - **Nobody is forgotten.** If the technician does not answer the automatic phone call, the AI calls again, three times by default, then emails the office. If a document is not approved, the office gets a reminder after 24 hours and the CEO after 48, every working morning until someone decides. The company sets these delays in Connexions. Other companies get the same reminders, plus the visits whose report is late.
 - **Late payments** are followed up one customer at a time. The letter lists every late invoice with its due date, and asks for a payment date once the oldest is 30 days late. Its words are fixed and its figures come from the files. The same letter cannot leave twice.
 - **New clients** are added by hand in Clients, or sent by the company's own software through the API. A name that already exists in Paris or Lyon is flagged instead of creating a duplicate. Their first visit then follows the same path as any other: dispatcher, AI call, invoice, approval.
@@ -86,7 +87,7 @@ flowchart TD
     end
 
     DISP --> VISIT["Technician does the visit"]
-    VISIT --> CLOCK{"Time slot over,<br/>no report?"}
+    VISIT --> CLOCK{"Usual duration passed,<br/>no report?"}
 
     subgraph AFTER["After the visit"]
         CALL["The AI calls the technician<br/>GPT-4.1, in French"]
@@ -105,6 +106,7 @@ flowchart TD
     end
 
     CLOCK -- yes --> CALL
+    VISIT -- "technician says: done" --> CALL
     DATA --> PRICE
     API["Other software<br/>API key or file"] <--> PRE
     OFFICE --> API

@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, Check, ChevronRight, Clock, FileText, MapPin, Mic, Package, PencilLine, Phone, PhoneCall, PhoneIncoming, Refrigerator, ShieldCheck, TriangleAlert, Wrench, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Clock, FileText, MapPin, MapPinCheck, Mic, Package, PencilLine, Phone, PhoneCall, PhoneIncoming, Refrigerator, ShieldCheck, TriangleAlert, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Draft, FollowUp, Report, Visit } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
@@ -28,6 +28,9 @@ export default function Technician() {
   const [autoCode, setAutoCode] = useAutoCall();
   const [auto, setAuto] = useState(false); // this phone call was started by the assistant, not by a button
   const [ringing, setRinging] = useState<FollowUp | null>(null);
+  const [onSite, setOnSite] = useState<FollowUp[]>([]);
+  const [marks, setMarks] = useState(0); // arrivals given or taken back, so the list is read again
+  const [marking, setMarking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const today = data?.snapshotDate ?? "";
@@ -37,15 +40,17 @@ export default function Technician() {
   useEffect(() => {
     if (!tech || !today || reporting || ringing || calm) return;
     let live = true;
-    call<{ followUps: FollowUp[] }>(`/api/follow-ups?now=${today}T${time}&technician=${tech}`)
+    call<{ followUps: FollowUp[]; onSite: FollowUp[] }>(`/api/follow-ups?now=${today}T${time}&technician=${tech}`)
       .then((r) => {
+        if (!live) return;
+        setOnSite(r.onSite);
         const next = r.followUps[0];
-        if (!live || !next) return;
+        if (!next) return;
         if (autoCode && (next.retry || justEnded(next.dueAt, `${today}T${time}`))) { setAuto(true); setOpen(next.visitId); setMode("phone"); setNotice(null); setSent(false); }
         else setRinging(next);
       }, (e) => live && setNotice(e.message));
     return () => { live = false; };
-  }, [tech, today, time, reporting, ringing, calm, data, autoCode]);
+  }, [tech, today, time, reporting, ringing, calm, data, autoCode, marks]);
   useEffect(() => { // after a report or a missed call, leave twenty seconds to read the message before the next call
     if (!calm) return;
     const t = setTimeout(() => setCalm(false), 20000);
@@ -66,6 +71,11 @@ export default function Technician() {
     return () => { live = false; };
   }, [opened, briefTry]);
 
+  async function arrive(visitId: string, at: string | null) {
+    setMarking(true); setNotice(null);
+    try { await call("/api/follow-ups", { visitId, arrivedAt: at }); setCalm(false); setMarks((n) => n + 1); } catch (e) { setNotice((e as Error).message); } finally { setMarking(false); }
+  }
+  const here = onSite.find((f) => f.visitId === open);
   async function later() {
     if (!ringing) return;
     const [h, m] = time.split(":").map(Number);
@@ -98,7 +108,7 @@ export default function Technician() {
       <span className="mt-6 grid size-13 place-items-center rounded-2xl bg-accent-soft text-accent-ink" aria-hidden><PhoneCall className="size-6" strokeWidth={1.75} /></span>
       <h1 id="ring-title" className="mt-4 text-[1.875rem] leading-[1.1] font-semibold tracking-[-0.04em]">Compte rendu<br />de l'intervention</h1>
       <p id="ring-client" className="mt-3 text-lg font-semibold">{ringing.customer}</p>
-      <p id="ring-why" className="mt-0.5 text-mute">Le créneau s'est terminé à {ringing.slotEnd.slice(11)}. Il manque ton compte rendu. <span className="whitespace-nowrap">{ringing.visitId}</span></p>
+      <p id="ring-why" className="mt-0.5 text-mute">{ringing.arrivedAt && ringing.usual ? `Sur place depuis ${ringing.arrivedAt.slice(11)}. Ce type de visite dure en général ${lasts(ringing.usual)}.` : `Le créneau s'est terminé à ${ringing.end.slice(11)}.`} Il manque ton compte rendu. <span className="whitespace-nowrap">{ringing.visitId}</span></p>
       <div className="relative my-auto size-44 shrink-0 max-[700px]:my-6 [@media(max-height:760px)]:size-32" aria-hidden><Waves /><Sphere name="appel" eager className="size-full" /></div>
       <div className="relative mt-6 grid w-full gap-3"><Button autoFocus variant="go" size="touch" className="min-h-16 rounded-full! text-lg" onClick={() => start(ringing.visitId)}><Phone className="size-5" aria-hidden />Répondre</Button>
         {phone && <Button size="touch" onClick={() => ringPhone(ringing.visitId)}><PhoneIncoming className="size-5" aria-hidden />Recevoir l'appel au téléphone</Button>}
@@ -113,7 +123,7 @@ export default function Technician() {
         : <Notice tone="neutral" role="status" icon={Clock}>{notice}</Notice>)}
       {!data && !error && <Loading label="Chargement des visites" rows={3} />}
       {data && <div className={cn(cardClass, "grid gap-4 p-4")}>
-        <Field label="Heure simulée pour la démonstration" hint={<><span className="inline-block first-letter:uppercase">{today && day(today)}</span>. À la fin d'un créneau sans compte rendu, l'écran sonne.</>}><input className={cn(inputClass, "min-h-12 sm:text-base!")} type="time" value={time} onChange={(e) => { if (e.target.value) { setTime(e.target.value); setCalm(false); } }} /></Field></div>}
+        <Field label="Heure simulée pour la démonstration" hint={<><span className="inline-block first-letter:uppercase">{today && day(today)}</span>. Sans compte rendu, l'écran sonne à la fin prévue de la visite.</>}><input className={cn(inputClass, "min-h-12 sm:text-base!")} type="time" value={time} onChange={(e) => { if (e.target.value) { setTime(e.target.value); setCalm(false); } }} /></Field></div>}
       {tech && phone && <AutoCallSwitch code={autoCode} onChange={setAutoCode} />}
       {data && !mine.length && <Empty icon={Wrench} title="Aucune visite aujourd'hui">Tes visites du jour s'affichent ici.</Empty>}
       {mine.length > 0 && <section className="grid gap-3"><h2 className="mt-2 text-xl font-semibold tracking-[-0.025em]">{mine.length > 1 ? `${mine.length} visites aujourd'hui` : "1 visite aujourd'hui"}</h2>{mine.map((v) => <button type="button" className={cn(cardClass, "flex items-center gap-3 p-5 text-left transition hover:border-accent/40 hover:shadow-lift")} key={v.id} onClick={() => { setOpen(v.id); setMode(null); setNotice(null); setSent(false); }}>
@@ -134,7 +144,10 @@ export default function Technician() {
         <Item icon={FileText} title="Intervention">{visit.id}</Item></div>
         {briefError && <Failure message={`Les conseils avant la visite ne sont pas disponibles. ${briefError}`} retry={() => setBriefTry(briefTry + 1)} />}
         {brief && <section className="glass grid gap-1 rounded-3xl px-5 py-4"><h2 className="text-xl font-semibold tracking-[-0.025em]">Avant d'y aller</h2><div className="divide-y divide-line">{brief.map((line, i) => <BriefLine key={i} line={line} />)}</div></section>}
-        {visit.status !== "completed" && visit.status !== "cancelled" && <><Button variant="primary" size="touch" className="z-10 min-h-16 rounded-full! text-lg max-lg:sticky max-lg:bottom-[calc(var(--dock)+env(safe-area-inset-bottom))]" onClick={() => start(visit.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button><div className="-mt-2 grid gap-2.5">
+        {visit.status !== "completed" && visit.status !== "cancelled" && <>{notice && <Notice tone="warn" role="alert">{notice}</Notice>}
+          {here?.arrivedAt ? <div role="status" className={cn(cardClass, "flex animate-enter items-center gap-4 p-4")}><IconTile icon={MapPinCheck} tone="good" /><p className="min-w-0 flex-1"><b className="font-semibold">Sur place depuis {here.arrivedAt.slice(11)}</b><span className="block text-sm text-mute">Ce type de visite dure en général {lasts(here.usual ?? 0)}. Sans nouvelles, je t'appelle à {here.dueAt.slice(11)}.</span></p><Button variant="ghost" busy={marking} onClick={() => arrive(visit.id, null)}>Annuler</Button></div>
+            : <Button size="touch" busy={marking} onClick={() => arrive(visit.id, `${today}T${time}`)}><MapPinCheck className="size-5" aria-hidden />Je suis sur place</Button>}
+          <Button variant="primary" size="touch" className="z-10 min-h-16 rounded-full! text-lg max-lg:sticky max-lg:bottom-[calc(var(--dock)+env(safe-area-inset-bottom))]" onClick={() => start(visit.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button><div className="-mt-2 grid gap-2.5">
           <Button size="touch" onClick={() => { setStarted(null); setMode("form"); }}><PencilLine className="size-5" aria-hidden />Remplir à la main</Button>
           {phone && <Button variant="ghost" size="touch" onClick={() => ringPhone(visit.id)}><PhoneIncoming className="size-5" aria-hidden />Recevoir l'appel au téléphone</Button>}</div></>}</>
       : mode === "phone" ? <PhoneScreen key={visit.id} visit={visit} autoCode={auto ? autoCode : null} onScreen={() => start(visit.id)} onMissed={() => missed(visit.id)} onDone={() => { setMode(null); setOpen(null); setCalm(true); setSent(true); reload(); setNotice("Compte rendu envoyé au bureau. Bonne route !"); }} />
@@ -145,6 +158,7 @@ export default function Technician() {
   </main>;
 }
 
+const lasts = (m: number) => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}`;
 function Item({ icon, title, children, tone }: { icon: LucideIcon; title?: string; children: React.ReactNode; tone?: Tone }) {
   return <div className="flex gap-4 py-3"><IconTile icon={icon} tone={tone} /><div className="min-w-0 self-center wrap-anywhere">{title && <p className="text-sm text-mute">{title}</p>}<p>{children}</p></div></div>;
 }

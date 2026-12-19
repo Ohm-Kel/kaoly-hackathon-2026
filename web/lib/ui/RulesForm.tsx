@@ -4,7 +4,7 @@ import type { Rules } from "../types";
 import { call } from "./api";
 import { Button, Failure, Field, inputClass } from "./kit";
 const FIELDS: [keyof Rules, string, string][] = [
-  ["callDelay", "Premier appel au technicien", "minutes après la fin du créneau"], ["attempts", "Nombre d'appels", "puis un courriel au bureau"], ["gap", "Entre deux appels", "minutes"],
+  ["callDelay", "Premier appel au technicien", "minutes après la fin prévue de la visite"], ["attempts", "Nombre d'appels", "puis un courriel au bureau"], ["gap", "Entre deux appels", "minutes"],
   ["remindAfter", "Rappel au bureau", "heures sans validation, puis chaque matin ouvré"], ["escalateAfter", "Rappel à la présidente", "heures sans validation"]];
 export function RulesForm({ rules }: { rules: Rules }) {
   const [typed, setTyped] = useState(() => Object.fromEntries(FIELDS.map(([k]) => [k, String(rules[k])])) as Record<keyof Rules, string>);

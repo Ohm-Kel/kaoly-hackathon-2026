@@ -26,10 +26,10 @@ export function AutoCallSwitch({ code, onChange }: { code: string | null; onChan
     try { await call("/api/calls/code", { code: typed.trim() }); onChange(typed.trim()); setTyped(""); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   if (code) return <div className={cn(cardClass, "flex flex-wrap items-center gap-3.5 p-4")}><IconTile icon={PhoneCall} tone="good" />
-    <p className="min-w-0 flex-1 basis-48"><b className="font-semibold">Appel automatique activé</b><span className="block text-sm text-mute">À la fin d'un créneau sans compte rendu, l'assistant appelle le téléphone de l'équipe.</span></p>
+    <p className="min-w-0 flex-1 basis-48"><b className="font-semibold">Appel automatique activé</b><span className="block text-sm text-mute">À la fin prévue d'une visite sans compte rendu, l'assistant appelle le téléphone de l'équipe.</span></p>
     <Button onClick={() => onChange(null)}>Désactiver</Button></div>;
   return <div className={cn(cardClass, "px-4 py-2")}><Disclosure label="Appel automatique au téléphone"><form className="grid gap-4 pb-2" onSubmit={(e) => { e.preventDefault(); activate(); }}>
-    <p className="text-sm text-mute">À la fin d'un créneau sans compte rendu, l'assistant appelle de lui-même le téléphone de l'équipe. Aucun numéro du fichier Brévane n'est appelé.</p>
+    <p className="text-sm text-mute">À la fin prévue d'une visite sans compte rendu, l'assistant appelle de lui-même le téléphone de l'équipe. Aucun numéro du fichier Brévane n'est appelé.</p>
     <Field label="Code de l'équipe"><input className={cn(inputClass, "min-h-12 sm:text-base!")} inputMode="numeric" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} /></Field>
     {error && <Failure message={error} />}
     <Button type="submit" size="touch" busy={busy} disabled={!typed.trim()}><PhoneIncoming className="size-5" aria-hidden />Activer</Button></form></Disclosure></div>;

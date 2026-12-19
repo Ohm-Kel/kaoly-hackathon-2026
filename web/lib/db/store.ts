@@ -1,14 +1,14 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AddedVisit, ApiKey, Approval, ClientRow, Company, CompanyRow, Draft, MailNotice, PhoneCall, Report, RulesRow, VisitStatus } from "../types";
+import type { AddedVisit, ApiKey, Approval, Arrival, ClientRow, Company, CompanyRow, Draft, MailNotice, PhoneCall, Report, RulesRow, VisitStatus } from "../types";
 
 export interface Tables {
   visit_states: { id: string; visitId: string; status: VisitStatus };
   reports: Report;
   drafts: Draft;
   approvals: Approval;
-  follow_ups: { id: string; visitId: string; snoozedUntil: string; missed?: boolean } | PhoneCall | MailNotice | ApiKey | RulesRow | ClientRow | AddedVisit | CompanyRow; // a postponed reminder, a phone call, an email or an API key
+  follow_ups: { id: string; visitId: string; snoozedUntil: string; missed?: boolean } | PhoneCall | MailNotice | ApiKey | RulesRow | ClientRow | AddedVisit | Arrival | CompanyRow; // a postponed reminder, a phone call, an email or an API key
 }
 type Name = keyof Tables;
 export class StoreError extends Error {}
