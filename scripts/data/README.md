@@ -12,6 +12,8 @@ cd web && npx tsx ../scripts/data/check_intelligence.ts   # TypeScript against P
 
 Needs pandas and scikit-learn.
 
+Against a running or deployed app (read-only): `node scripts/data/smoke_test.mjs <public URL>`
+
 ## Is the visit still needed?
 
 | Status | Rule | Count |
