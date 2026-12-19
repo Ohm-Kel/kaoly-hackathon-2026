@@ -7,7 +7,7 @@
 |---|---|
 | **Team** | Premier Passage |
 | **Builders** | Ernest ([@ernestyaw](https://github.com/ernestyaw)) · Semanu ([@Ohm-Kel](https://github.com/Ohm-Kel)) |
-| **Live app** | **[premier-passage.vercel.app](https://premier-passage.vercel.app)** (no login, nothing to install) |
+| **Live app** | **[premier-passage.vercel.app](https://premier-passage.vercel.app)** (one click to enter, no password, nothing to install) |
 | **Demo video** | Being recorded; the link goes here before submission |
 | **AI charts** | [How the product uses AI](#how-the-product-uses-ai) · [How we built it with AI](#how-we-built-it-with-ai) |
 
@@ -26,22 +26,38 @@ A technician in a van will not fill in another form. So the product calls them.
 
 | Who | Screen | What changes for them |
 |---|---|---|
-| Dispatcher | [Interventions](https://premier-passage.vercel.app/regulation) | Sees before departure whether the trip is needed, where the part is, and what else is open at this customer, with the source records |
-| Technician | [Technicien](https://premier-passage.vercel.app/technicien) | Gets a short briefing. If no report arrives by the end of the time slot, the AI calls and takes the report by voice |
-| Office | [Documents](https://premier-passage.vercel.app/bureau) | Finds a priced draft with its checks, gets an email, then approves, corrects or refuses |
-| CEO | [Lundi](https://premier-passage.vercel.app/lundi) | Five decisions for the week, with the evidence behind each one |
+| Dispatcher (*Régulation*) | [Interventions](https://premier-passage.vercel.app/regulation) | Sees before departure whether the trip is needed, where the part is, and what else is open at this customer, with the source records |
+| Technician (*Technicien*) | [Technicien](https://premier-passage.vercel.app/technicien) | Gets a short briefing. If no report arrives by the end of the time slot, the AI calls and takes the report by voice |
+| Office (*Bureau*) | [Documents](https://premier-passage.vercel.app/bureau) | Gets an email, finds the invoice or quote already priced, then approves, corrects or refuses |
+| CEO (*Direction*) | [Lundi](https://premier-passage.vercel.app/lundi) | Five decisions for the week, with the evidence behind each one, and the signature on quotes above €20,000 |
+| Office and CEO | [Connexions](https://premier-passage.vercel.app/connexions) | Plugs in the company's other software: a file, or an API key |
+
+Each person signs in and sees only their own screens. The server checks this on every request, not only the menu: a technician cannot read another technician's visits, an invoice or the CEO's page.
 
 ## Try it in 3 minutes
 
-The app is in French because its users are. Use Chrome for the voice call; every spoken step can also be typed.
+The app is in French because its users are. Use Chrome for the voice call; every spoken step can also be typed. Each link asks who you are: press **Entrer**. **Changer de poste**, at the top right, switches person.
 
-1. **A trip that looks useless.** Open [Pizzeria Fratelli](https://premier-passage.vercel.app/regulation?visite=PLAN-2026-0008). A technician is booked for 1 December to replace a compressor. The history shows that it was replaced on 26 November and already invoiced.
-2. **A part that is already there.** Open [La Rital Centre 81](https://premier-passage.vercel.app/regulation?visite=PLAN-2026-0037). The visit is waiting for a delivery, but the Gennevilliers warehouse lists 5 of that part.
-3. **The AI calls.** Open [Technicien](https://premier-passage.vercel.app/technicien), choose **Dylan Deschamps** (Lyon) and set the simulated time to **15:35**. The screen rings because the report is missing. Press **Répondre**, then say or type: *"Oui c'est réparé, j'ai changé la pompe de vidange Inoxa 100, une heure dix."* Answer its questions and confirm the summary.
-4. **A person approves.** Open [Documents](https://premier-passage.vercel.app/bureau). The invoice draft is there, with every line and check. If the part was not identified with certainty, approval stays blocked until someone in the office confirms it.
-5. **The CEO's week.** Open [Lundi](https://premier-passage.vercel.app/lundi).
+1. **A trip that looks useless (Régulation).** Open [Pizzeria Fratelli](https://premier-passage.vercel.app/regulation?visite=PLAN-2026-0008). A technician is booked for 1 December to replace a compressor. The history shows that it was replaced on 26 November and already invoiced.
+2. **A part that is already there (Régulation).** Open [La Rital Centre 81](https://premier-passage.vercel.app/regulation?visite=PLAN-2026-0037). The visit is waiting for a delivery, but the Gennevilliers warehouse lists 5 of that part.
+3. **The AI calls (Technicien).** Open [Technicien](https://premier-passage.vercel.app/technicien), enter as **Dylan Deschamps** (Lyon) and set the simulated time to **15:35**. The screen rings because the report is missing. Press **Répondre**, then say or type: *"Oui c'est réparé, j'ai changé la pompe de vidange Inoxa 100, une heure dix."* Answer its questions and confirm the summary.
+4. **A person approves (Bureau).** Open [Documents](https://premier-passage.vercel.app/bureau). The invoice draft is there, with every line and check. If the part was not identified with certainty, approval stays blocked until someone in the office confirms it.
+5. **The CEO's week (Direction).** Open [Lundi](https://premier-passage.vercel.app/lundi) and press **Préparer les 38 factures**. 38 forgotten repairs become 38 invoice drafts for the office to check.
+6. **Plug in another system (Bureau).** Open [Connexions](https://premier-passage.vercel.app/connexions). Download the example schedule and drop it in: the AI recognises the columns, you confirm, and 8 of its 20 visits are flagged. Then create an API key and press **Envoyer**.
 
-To start again, press **Recommencer la démonstration** on the home page. Everyone shares the same demo, so this also clears other visitors' reports.
+To start again, press **Recommencer la démonstration** on the home page. Everyone shares the same demo, so this also clears other visitors' reports and API keys.
+
+## Invoices, quotes and other software
+
+- **Invoices** are written from the technician's report, using Brévane's rate card and contract rules.
+- **Replacement quotes** are written when the technician says a machine must be replaced. Brévane has no price list for new machines, so the proposed price is the middle of its own past quotes for that type of machine, shown with the usual range. The office adjusts it. Above €20,000, the CEO signs.
+- **The API** lets Brévane keep its tools. Another system can ask whether a visit is still needed, send a report and get the priced draft back, and collect approved documents for accounting. On the 95 planned return visits, the API gives the same answer as our planning check every time.
+
+```bash
+curl -X POST https://premier-passage.vercel.app/api/v1/visits/check \
+  -H "Authorization: Bearer YOUR_KEY" -H "Content-Type: application/json" \
+  -d '{"client":"CLI-10644","part":"COMP-KAL-114","date":"2026-12-01"}'
+```
 
 ## How the product uses AI
 
@@ -66,7 +82,7 @@ flowchart TD
         CALL["The AI calls the technician<br/>GPT-4.1, in French"]
         GUARD["Code checks each answer<br/>Exact words kept, part must be in the catalogue"]
         YES(["Technician confirms the summary"])
-        PRICE["Fixed pricing rules<br/>Contract, travel, labour, parts"]
+        PRICE["Fixed pricing rules<br/>Invoice: rate card and contract<br/>Quote: past quotes"]
         MAIL["Email to the office"]
         OFFICE(["Office approves, corrects or refuses"])
         CALL <--> GUARD
@@ -75,6 +91,8 @@ flowchart TD
 
     CLOCK -- yes --> CALL
     DATA --> PRICE
+    API["Other software<br/>API key or file"] <--> PRE
+    OFFICE --> API
     DATA --> LUNDI["Lundi: 5 decisions for the week"] --> CEO(["CEO decides"])
 
     classDef ai fill:#EDE9FE,stroke:#7C3AED,color:#1E1B4B
@@ -113,7 +131,7 @@ flowchart TD
     PICK(["3. Both of us choose the product<br/>and agree the shared data types"])
 
     subgraph P4["4. Build in parallel, on separate branches"]
-        E["Ernest + Claude Code<br/>App, database, pricing, approval,<br/>voice, phone, email, deployment"]
+        E["Ernest + Claude Code<br/>App, database, pricing, approval, sign-in,<br/>voice, phone, email, API, deployment"]
         S["Semanu + Claude Code<br/>Visit checks, parts model, Lundi"]
         A["Semanu + GPT Astra<br/>First conversation and briefing code"]
         U["Semanu + coding agent<br/>Interface redesign"]
@@ -150,13 +168,14 @@ The full record, including the figures we withdrew, is in [notes/ai-workflow-log
 
 - The app uses the company's export of 1 December 2026, with a simulated clock. Stock is a file, not a physical count.
 - Half of the return visits looking already done is unusually high, and may come from how the fictional data was generated. The app therefore asks for a phone call and cancels nothing by itself.
-- Approval does not send anything to a customer. The warranty claims, payment reminders and file import that we studied are not built.
+- The demo accounts have no password, so that judges can try every role. A real company would use its own sign-in. Sellsy, Sage and EBP are read from their exports, not live.
+- Approval does not send anything to a customer. The warranty claims, payment reminders that we studied are not built.
 - Emails go only to the team's own inbox. The code can also ring a real phone through Twilio, limited to the team's number and protected by a code; this is off while we replace our Twilio number. The call on screen works for everyone.
 
 ## Technical notes
 
 - **App:** Next.js and TypeScript on Vercel. **Database:** Supabase, reached only from the server. **Conversation:** OpenAI API (GPT-4.1) with a fixed answer format. **Voice:** the browser's own French speech recognition and speech. **Email:** Brevo. **Phone:** Twilio.
-- **Where to look:** [pricing rules](./web/lib/pricing/engine.ts) · [conversation and its checks](./web/lib/intelligence/conversation.ts) · [visit checks and evidence](./scripts/data/README.md) · [parts ranking](./web/lib/intelligence/parts.ts) · [interface notes](./docs/ui-design.md)
+- **Where to look:** [pricing rules](./web/lib/pricing/engine.ts) · [conversation and its checks](./web/lib/intelligence/conversation.ts) · [visit checks and evidence](./scripts/data/README.md) · [parts ranking](./web/lib/intelligence/parts.ts) · [interface notes](./docs/ui-design.md) · [who can open what](./web/lib/roles.ts) · [API and import](./web/lib/connect.ts)
 - **Open source:** Next.js, React, Tailwind CSS, supabase-js, Zod and tsx (MIT), TypeScript (Apache 2.0), Lucide icons (ISC), Geist font (OFL 1.1), pandas and scikit-learn (BSD) for data preparation. Interface inspirations are credited in the [interface notes](./docs/ui-design.md#credits).
 
 Built on 19 December 2026 at the [Kaoly Hackathon](https://github.com/abhinxx/kaoly-hackathon-2026) in Paris, from the organisers' starter repository, which provides the data, guides and agent instructions. Brévane and everyone in its data are fictional.

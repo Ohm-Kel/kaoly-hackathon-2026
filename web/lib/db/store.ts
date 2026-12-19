@@ -1,14 +1,14 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Approval, Draft, MailNotice, PhoneCall, Report, VisitStatus } from "../types";
+import type { ApiKey, Approval, Draft, MailNotice, PhoneCall, Report, VisitStatus } from "../types";
 
 export interface Tables {
   visit_states: { id: string; visitId: string; status: VisitStatus };
   reports: Report;
   drafts: Draft;
   approvals: Approval;
-  follow_ups: { id: string; visitId: string; snoozedUntil: string } | PhoneCall | MailNotice; // a postponed reminder, a phone call or an email
+  follow_ups: { id: string; visitId: string; snoozedUntil: string } | PhoneCall | MailNotice | ApiKey; // a postponed reminder, a phone call, an email or an API key
 }
 type Name = keyof Tables;
 export class StoreError extends Error {}
@@ -46,6 +46,12 @@ export async function put<N extends Name>(table: N, row: Tables[N]): Promise<voi
   const visit_id = "visitId" in row ? row.visitId : null;
   const { error } = await client.from(table).upsert({ id: row.id, visit_id, data: row, updated_at: new Date().toISOString() });
   if (error) throw new StoreError(`Enregistrement impossible : ${error.message}`);
+}
+
+export async function remove(table: Name, id: string): Promise<void> {
+  if (!client) { const db = local(); delete db[table]?.[id]; return writeFileSync(FILE, JSON.stringify(db, null, 1)); }
+  const { error } = await client.from(table).delete().eq("id", id);
+  if (error) throw new StoreError(`Suppression impossible : ${error.message}`);
 }
 
 /** Empties the five tables of this app. The company data is read-only and lives elsewhere. */

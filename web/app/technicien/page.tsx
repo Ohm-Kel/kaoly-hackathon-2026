@@ -12,12 +12,13 @@ import { PhoneScreen } from "@/lib/ui/PhoneScreen";
 import { ReportForm } from "@/lib/ui/ReportForm";
 import { Sphere } from "@/lib/ui/Sphere";
 import { Waves } from "@/lib/ui/VoiceOrb";
+import { useSession } from "@/lib/ui/session";
 import { ring, unlockVoice } from "@/lib/ui/voice";
 
 export default function Technician() {
   const { data, error, reload } = useApi<{ snapshotDate: string; visits: Visit[] }>("/api/visits");
   const catalogue = useApi<{ parts: { ref: string; label: string }[] }>("/api/catalogue").data?.parts ?? [];
-  const [tech, setTech] = useState("");
+  const me = useSession(), tech = me?.technicianId ?? "";
   const [time, setTime] = useState("08:00"); // demonstration clock, always shown as such
   const [open, setOpen] = useState<string | null>(null);
   const [mode, setMode] = useState<"call" | "form" | "phone" | null>(null);
@@ -30,8 +31,7 @@ export default function Technician() {
   const [notice, setNotice] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const today = data?.snapshotDate ?? "";
-  const mine = (data?.visits ?? []).filter((v) => v.technician.id === tech && v.date === today).sort((a, b) => a.slot.localeCompare(b.slot));
-  const techs = [...new Map((data?.visits ?? []).filter((v) => v.date === today).map((v) => [v.technician.id, `${v.technician.name} (${v.branch})`]))].sort((a, b) => a[1].localeCompare(b[1]));
+  const mine = (data?.visits ?? []).filter((v) => v.date === today).sort((a, b) => a.slot.localeCompare(b.slot));
   const visit = mine.find((v) => v.id === open);
 
   useEffect(() => {
@@ -101,15 +101,14 @@ export default function Technician() {
   return <main id="contenu" className="mx-auto grid w-full max-w-lg gap-5 px-4 pt-5 text-base lg:pt-8">
     {error && <Failure message={error} retry={reload} />}
     {!visit && <>
-      <header className="relative flex min-h-36 items-end"><div><p className="flex items-center gap-3 text-accent-ink"><span className="h-0.5 w-8 rounded-full bg-accent" aria-hidden />Technicien</p><h1 className="mt-2 text-[2.75rem] leading-[1.02] font-semibold tracking-[-0.045em]">Mon<br />travail<Dot /></h1></div><Sphere name="froid" eager className="absolute! top-0 right-2 w-36" /></header>
+      <header className="relative flex min-h-36 items-end"><div><p className="flex items-center gap-3 text-accent-ink"><span className="h-0.5 w-8 rounded-full bg-accent" aria-hidden />{me?.name ?? "Technicien"}</p><h1 className="mt-2 text-[2.75rem] leading-[1.02] font-semibold tracking-[-0.045em]">Mon<br />travail<Dot /></h1></div><Sphere name="froid" eager className="absolute! top-0 right-2 w-36" /></header>
       {notice && (sent ? <div role="status" className={cn(cardClass, "flex animate-enter items-center gap-4 p-4")}><span className="grid size-11 shrink-0 place-items-center rounded-full bg-good-soft text-good-ink"><Check className="size-6" aria-hidden /></span><p className="text-lg font-semibold">{notice}</p></div>
         : <Notice tone="neutral" role="status" icon={Clock}>{notice}</Notice>)}
       {!data && !error && <Loading label="Chargement des visites" rows={3} />}
       {data && <div className={cn(cardClass, "grid gap-4 p-4")}>
-        <Field label="Technicien"><select className={cn(inputClass, "min-h-12 sm:text-base!")} value={tech} onChange={(e) => { setTech(e.target.value); setNotice(null); setSent(false); }}><option value="">Choisir un nom</option>{techs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></Field>
-        {tech && <Field label="Heure simulée pour la démonstration" hint={<><span className="inline-block first-letter:uppercase">{today && day(today)}</span>. À la fin d'un créneau sans compte rendu, l'écran sonne.</>}><input className={cn(inputClass, "min-h-12 sm:text-base!")} type="time" value={time} onChange={(e) => { if (e.target.value) { setTime(e.target.value); setCalm(false); } }} /></Field>}</div>}
+        <Field label="Heure simulée pour la démonstration" hint={<><span className="inline-block first-letter:uppercase">{today && day(today)}</span>. À la fin d'un créneau sans compte rendu, l'écran sonne.</>}><input className={cn(inputClass, "min-h-12 sm:text-base!")} type="time" value={time} onChange={(e) => { if (e.target.value) { setTime(e.target.value); setCalm(false); } }} /></Field></div>}
       {tech && phone && <AutoCallSwitch code={autoCode} onChange={setAutoCode} />}
-      {data && !tech && <Empty icon={Wrench} title="Choisis ton nom">Tes visites du jour s'affichent ici.</Empty>}
+      {data && !mine.length && <Empty icon={Wrench} title="Aucune visite aujourd'hui">Tes visites du jour s'affichent ici.</Empty>}
       {mine.length > 0 && <section className="grid gap-3"><h2 className="mt-2 text-xl font-semibold tracking-[-0.025em]">{mine.length > 1 ? `${mine.length} visites aujourd'hui` : "1 visite aujourd'hui"}</h2>{mine.map((v) => <button type="button" className={cn(cardClass, "flex items-center gap-3 p-5 text-left transition hover:border-accent/40 hover:shadow-lift")} key={v.id} onClick={() => { setOpen(v.id); setMode(null); setNotice(null); setSent(false); }}>
         <span className="grid min-w-0 flex-1 gap-1"><span className="flex flex-wrap items-center justify-between gap-2"><b className="font-semibold tabular-nums">{v.slot.replace("-", " à ")}</b><Badge tone={statusTone(v.status)}>{statusText(v.status)}</Badge></span>
           <span className="text-lg leading-snug font-medium">{v.customer.name}</span><span className="text-mute">{v.equipment?.type ?? "Appareil à préciser"}</span></span><ChevronRight className="size-5 shrink-0 text-mute" aria-hidden /></button>)}</section>}
@@ -128,7 +127,7 @@ export default function Technician() {
         <Item icon={FileText} title="Intervention">{visit.id}</Item></div>
         {briefError && <Failure message={`Les conseils avant la visite ne sont pas disponibles. ${briefError}`} retry={() => setBriefTry(briefTry + 1)} />}
         {brief && <section className="glass grid gap-1 rounded-3xl px-5 py-4"><h2 className="text-xl font-semibold tracking-[-0.025em]">Avant d'y aller</h2><div className="divide-y divide-line">{brief.map((line, i) => <BriefLine key={i} line={line} />)}</div></section>}
-        {visit.status !== "completed" && visit.status !== "cancelled" && <><Button variant="primary" size="touch" className="z-10 min-h-16 rounded-full! text-lg max-lg:sticky max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))]" onClick={() => start(visit.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button><div className="-mt-2 grid gap-2.5">
+        {visit.status !== "completed" && visit.status !== "cancelled" && <><Button variant="primary" size="touch" className="z-10 min-h-16 rounded-full! text-lg max-lg:sticky max-lg:bottom-[calc(var(--dock)+env(safe-area-inset-bottom))]" onClick={() => start(visit.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button><div className="-mt-2 grid gap-2.5">
           <Button size="touch" onClick={() => { setStarted(null); setMode("form"); }}><PencilLine className="size-5" aria-hidden />Remplir à la main</Button>
           {phone && <Button variant="ghost" size="touch" onClick={() => ringPhone(visit.id)}><PhoneIncoming className="size-5" aria-hidden />Recevoir l'appel au téléphone</Button>}</div></>}</>
       : mode === "phone" ? <PhoneScreen key={visit.id} visit={visit} autoCode={auto ? autoCode : null} onScreen={() => start(visit.id)} onDone={() => { setMode(null); setOpen(null); setCalm(true); setSent(true); reload(); setNotice("Compte rendu envoyé au bureau. Bonne route !"); }} />

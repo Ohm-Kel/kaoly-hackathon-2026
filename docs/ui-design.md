@@ -8,9 +8,11 @@ The redesign changes pages, shared interface components and styles only. APIs, d
 |---|---|
 | `web/app/globals.css` | Design tokens (colours, font, shadows, motion), paper, frosted panel, home orbit. Screens use the names, never raw colours |
 | `web/lib/ui/kit.tsx` | Page title, buttons, fields, badges, notices, loading / empty / error states, ruled facts, timeline |
-| `web/lib/ui/Nav.tsx` | Quiet header and floating dock, the same on every screen |
+| `web/lib/ui/Nav.tsx` | Quiet header, and a floating dock with only the screens this person can open |
+| `web/lib/roles.ts` | Who can open what: one table for the dock, the pages and the server |
+| `web/app/connexion/` | Sign-in, one click per role |
 | `web/lib/ui/Sphere.tsx` | The glass spheres and the light they throw on the paper |
-| `web/lib/ui/Orbit.tsx` | Home page: four spheres around the product name |
+| `web/lib/ui/Orbit.tsx` | Home page: four spheres around the product name, one per role. Choosing one signs in |
 | `web/lib/ui/VoiceOrb.tsx` | State of the spoken report |
 | `web/public/spheres/` | One transparent WebP per sphere and per shadow, 25 to 68 KB each |
 

@@ -10,18 +10,18 @@ const LEVEL = { green: "Prêt à valider", orange: "À regarder", red: "À corri
 const HOUR = 3_600_000, PER_HOUR = 20; // this site is public: never let visitors flood the mailbox
 
 export function approvalMail(visit: Visit, report: Report, drafts: Draft[], base: string) {
-  const total = (d: Draft) => d.totalHT === null ? "prix à saisir" : `${euros(d.totalHT)} HT`;
+  const total = (d: Draft) => d.totalHT === null ? "prix à saisir" : `${euros(d.totalHT)} HT${d.kind === "quote" ? " (proposé)" : ""}`;
   const name = (d: Draft) => d.kind === "invoice" ? "Facture" : "Devis";
   const points = [...new Set(drafts.flatMap((d) => d.checks.filter((c) => c.level !== "green").map((c) => c.text)))];
   const link = `${base}/bureau?document=${encodeURIComponent(drafts[0].id)}`;
   const subject = `À valider : ${drafts.map((d) => `${name(d).toLowerCase()} ${total(d)}`).join(" et ")}, ${visit.customer.name}`;
   const facts = [`${OUTCOME[report.outcome]} par ${visit.technician.name} (${visit.branch})`, visit.equipment ? `${visit.equipment.type}, ${visit.equipment.brand}` : null].filter((x): x is string => !!x);
   const text = [visit.customer.name, ...facts, "", ...drafts.map((d) => `${name(d)} : ${total(d)} (${LEVEL[d.level]})`), ...(points.length ? ["", "À vérifier :", ...points.map((p) => `- ${p}`)] : []), "", `Ouvrir le document : ${link}`, "", "Rien n'est envoyé au client sans votre accord. Démonstration, entreprise fictive."].join("\n");
-  const body = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#1b1b2f;max-width:520px">
+  const body = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#232522;max-width:520px">
 <h1 style="font-size:20px;margin:0 0 4px">${html(visit.customer.name)}</h1><p style="margin:0 0 16px;color:#555">${facts.map(html).join("<br>")}</p>
 ${drafts.map((d) => `<p style="margin:0 0 8px"><b>${name(d)} : ${html(total(d))}</b><br>${LEVEL[d.level]}</p>`).join("")}
 ${points.length ? `<p style="margin:16px 0 4px"><b>À vérifier</b></p><ul style="margin:0;padding-left:20px">${points.map((p) => `<li>${html(p)}</li>`).join("")}</ul>` : ""}
-<p style="margin:24px 0"><a href="${html(link)}" style="background:#4f46e5;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">Ouvrir le document</a></p>
+<p style="margin:24px 0"><a href="${html(link)}" style="background:#2d2f2b;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none">Ouvrir le document</a></p>
 <p style="font-size:13px;color:#666">Rien n'est envoyé au client sans votre accord. Démonstration, entreprise fictive.</p></div>`;
   return { subject, text, html: body };
 }

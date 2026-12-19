@@ -5,7 +5,7 @@
 import data from "@/data/lundi.json";
 import { list } from "@/lib/db/store";
 import { priceVisit } from "@/lib/pricing/engine";
-import type { Branch, InterventionPacket, Plan } from "@/lib/types";
+import type { Branch, Draft, InterventionPacket, Plan, Visit } from "@/lib/types";
 import { getInterventions, SNAPSHOT_DATE } from "./interventions";
 
 interface Uninvoiced {
@@ -38,6 +38,27 @@ const isOpen = (v: InterventionPacket) => ["scheduled", "needs_review", "ready",
 const byDate = (a: InterventionPacket, b: InterventionPacket) =>
   a.date.localeCompare(b.date) || a.slot.localeCompare(b.slot) || a.id.localeCompare(b.id);
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+
+/** Finished repairs with no invoice found, still inside the six-week limit, priced by the engine. */
+function toInvoice() {
+  return DATA.uninvoiced.filter((v) => v.deadline >= SNAPSHOT_DATE && v.date <= SETTLED)
+    .map((v) => ({ ...v, ...priceVisit({ branch: v.branch, plan: v.plan, type: "depannage", clientAbsent: false, minutes: v.minutes, parts: v.parts.map(([ref, qty]) => ({ ref, qty })) }) }))
+    .map((v) => ({ ...v, total: v.totalHT })).filter((v) => v.total > 0).sort((a, b) => a.deadline.localeCompare(b.deadline) || b.total - a.total);
+}
+/** One invoice draft per forgotten repair. A person still checks and approves each one. */
+export function forgottenInvoices(createdAt: string): Draft[] {
+  return toInvoice().map((v) => ({
+    id: `FAC-${v.id}`, visitId: v.id, reportId: "", kind: "invoice", lines: v.lines, totalHT: v.totalHT, level: "orange", status: "pending", decidedBy: null, decidedAt: null, createdAt,
+    checks: [{ level: "orange", text: `Aucune facture retrouvée. Vérifiez la garantie et une facture sans numéro de bon, puis facturez avant le ${day(v.deadline)}` },
+      { level: "green", text: v.plan ? `Contrat ${v.plan} actif à cette date` : "Aucun contrat actif à cette date" }],
+  }));
+}
+/** A past repair, in the shape the office screen knows. */
+export function pastVisit(id: string): Visit | null {
+  const v = DATA.uninvoiced.find((x) => x.id === id);
+  return v ? { id, date: v.date, slot: "", branch: v.branch, status: "completed", type: "depannage", priority: "P3", customer: { id: "", name: v.customer, address: null }, equipment: null,
+    technician: { id: "", name: "" }, contract: v.plan ? { id: "", plan: v.plan } : null, problem: null, expectedPart: null, originId: null, dispatchNote: null } : null;
+}
 
 export async function getLundi() {
   const [packets, approvals, drafts] = await Promise.all([getInterventions(), list("approvals"), list("drafts")]);
@@ -72,9 +93,7 @@ export async function getLundi() {
     caution: `Stock enregistré au ${day(SNAPSHOT_DATE)}, non vérifié physiquement.`,
   });
 
-  const due = DATA.uninvoiced.filter((v) => v.deadline >= SNAPSHOT_DATE && v.date <= SETTLED)
-    .map((v) => ({ ...v, total: priceVisit({ branch: v.branch, plan: v.plan, type: "depannage", clientAbsent: false, minutes: v.minutes, parts: v.parts.map(([ref, qty]) => ({ ref, qty })) }).totalHT }))
-    .filter((v) => v.total > 0).sort((a, b) => a.deadline.localeCompare(b.deadline) || b.total - a.total);
+  const due = toInvoice();
   if (due.length) out.push({
     id: "REC-factures-a-faire", count: due.length, owner: "Comptabilité",
     amount: { value: Math.round(due.reduce((s, v) => s + v.total, 0) * 100) / 100, label: "HT estimé selon la grille tarifaire" },

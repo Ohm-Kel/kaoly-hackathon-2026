@@ -81,4 +81,6 @@ export interface PhoneCall {
   ready?: string; // an answer that took too long for the operator and is fetched a moment later
 }
 /** Remembers that the office was told by email, to keep the number of messages low. */
+/** Lets another system use our API. The key itself is never stored, only its fingerprint (in the id). */
+export interface ApiKey { id: string; visitId: string; kind: "key"; name: string; hint: string; createdAt: string }
 export interface MailNotice { id: string; visitId: string; kind: "mail"; sentAt: string }
