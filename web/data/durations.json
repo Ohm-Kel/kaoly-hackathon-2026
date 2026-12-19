@@ -1,0 +1,30 @@
+{
+ "usual": {
+  "Lyon": {
+   "controle_etancheite": 55,
+   "depannage": 105,
+   "installation": 740,
+   "preventive": 195,
+   "revisite": 75,
+   "visite_devis": 65
+  },
+  "Paris": {
+   "controle_etancheite": 55,
+   "depannage": 100,
+   "installation": 750,
+   "preventive": 190,
+   "revisite": 70,
+   "visite_devis": 65
+  }
+ },
+ "check": {
+  "Lyon": {
+   "visits": 1410,
+   "finished": 77.0
+  },
+  "Paris": {
+   "visits": 4987,
+   "finished": 74.7
+  }
+ }
+}

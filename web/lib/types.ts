@@ -73,7 +73,9 @@ export interface Approval {
   decision: "approved" | "rejected"; role: string; note: string | null; createdAt: string;
 }
 /** retry: the assistant already called and got no report. dueAt: when the first call is due, by the company's rules. */
-export interface FollowUp { retry: boolean; dueAt: string; visitId: string; technicianId: string; customer: string; slotEnd: string }
+export interface FollowUp { retry: boolean; dueAt: string; visitId: string; technicianId: string; customer: string; end: string; arrivedAt: string | null; usual: number | null }
+/** The technician said they are on site. The AI calls once the usual time for this kind of visit has passed. */
+export interface Arrival { id: string; visitId: string; kind: "arrival"; at: string }
 export interface ApiError { error: string }
 /** A real phone call asking for a missing report. Kept with the follow-ups. */
 export interface PhoneCall {

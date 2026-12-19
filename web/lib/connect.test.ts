@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { expectedEnd } from "./durations";
 import test from "node:test";
 import visits from "@/data/visits.json";
 import { checkVisit } from "./connect";
@@ -56,4 +57,9 @@ test("a customer link opens one document only, and is not a session", () => {
   assert.equal(readClientToken(`${Buffer.from("DEV-2").toString("base64url")}.${t.split(".")[1]}`), null);
   assert.equal(unseal(t), null);
   assert.equal(plusMinutes("2026-12-01T15:45", 30), "2026-12-01T16:15"); assert.equal(plusMinutes("2026-12-01T23:50", 30), "2026-12-01T23:59");
+});
+test("the AI calls after the usual time from the arrival, otherwise at the end of the slot", () => {
+  const v = { branch: "Lyon", type: "depannage", date: "2026-12-01", slot: "13:30-15:30" } as const;
+  assert.equal(expectedEnd(v), "2026-12-01T15:30"); assert.equal(expectedEnd(v, "2026-12-01T13:40"), "2026-12-01T15:25");
+  assert.equal(expectedEnd({ ...v, type: "installation" }, "2026-12-01T13:40"), "2026-12-01T23:59");
 });
