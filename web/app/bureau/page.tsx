@@ -80,12 +80,12 @@ export default function Office() {
                   {draft.totalHT !== null && <tfoot><tr className="border-t border-line bg-hover font-semibold"><td className="px-4 py-3">Total HT</td><td className="px-4 py-3 text-right text-base whitespace-nowrap tabular-nums">{euros(draft.totalHT)}</td></tr></tfoot>}</table></div></Section>
             <Section title="Contrôles" icon={ListChecks}><ul className="grid gap-2 text-sm">{draft.checks.map((c, i) => <li key={i} className="grid gap-1 sm:grid-cols-[7rem_1fr]"><Badge tone={LEVEL_TONE[c.level]} icon={LEVEL_ICON[c.level]}>{CHECK[c.level]}</Badge><span>{c.text}</span></li>)}</ul></Section>
           </div>
-          <footer className="sticky bottom-0 grid gap-4 rounded-b-xl border-t border-line bg-hover p-4 sm:px-6">
+          <footer className="grid gap-4 rounded-b-xl border-t border-line bg-hover p-4 sm:sticky sm:bottom-0 sm:px-6">
             {problem && <Failure message={problem} />}
             {draft.status === "pending" ? <>
               {draft.kind === "quote" && <div className="grid items-end gap-3 sm:grid-cols-[14rem_1fr]"><Field label="Prix du devis, en euros HT"><input className={inputClass} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
                 <label className="flex min-h-10 items-center gap-2.5 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-teal-strong" checked={ceo} onChange={(e) => setCeo(e.target.checked)} />Signature de la présidente (obligatoire au-delà de 20 000 €)</label></div>}
-              <div className="flex flex-wrap gap-2"><Button variant="primary" className="flex-1 sm:flex-none" disabled={busy || (draft.kind === "invoice" ? blocked : !price)} onClick={() => decide("approved")}><Check className="size-4" aria-hidden />Valider</Button>
+              <div className="flex flex-wrap gap-2"><Button variant="primary" className="basis-full sm:basis-auto" disabled={busy || (draft.kind === "invoice" ? blocked : !price)} onClick={() => decide("approved")}><Check className="size-4" aria-hidden />Valider</Button>
                 <Button className="flex-1 sm:flex-none" disabled={busy} onClick={() => setFix(true)}><PencilLine className="size-4" aria-hidden />{blocked ? "Corriger pour pouvoir valider" : "Corriger le compte rendu"}</Button>
                 <Button variant="danger" className="flex-1 sm:ml-auto sm:flex-none" disabled={busy} onClick={() => decide("rejected")}>Refuser</Button></div></>
             : <Notice role="status" tone={draft.status === "approved" ? "good" : "warn"} title={`${STATE[draft.status]}${draft.decidedAt ? ` le ${new Date(draft.decidedAt).toLocaleString("fr-FR")}` : ""}${draft.decidedBy === "ceo" ? ", par la présidente" : draft.decidedBy === "office" ? ", par le bureau" : draft.decidedBy ? `. ${draft.decidedBy}` : ""}`}>{draft.status === "approved" && "Rien n'a été envoyé au client depuis cet écran."}</Notice>}

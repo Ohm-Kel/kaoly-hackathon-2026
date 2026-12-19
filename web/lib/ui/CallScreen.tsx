@@ -91,33 +91,39 @@ export function CallScreen({ visit, onDone, onForm }: {
 
   const orb: OrbState = phase === "thinking" ? (messages.length ? "processing" : "connecting") : phase === "listening" ? (micOn ? "listening" : "opening")
     : phase === "waiting" ? (review ? "confirm" : "waiting") : phase === "failed" ? "error" : phase;
+  // Once confirmed, the summary stays in place, locked: a double tap must not land on whatever would replace it.
+  const before = messages.at(-2);
+  const sendingReview = phase === "thinking" && last?.role === "technician" && before?.role === "assistant" && before.text.startsWith("Bilan") ? before : null;
+  const summary = review ? last : sendingReview;
   const earlier = messages.slice(0, last?.role === "assistant" ? -1 : undefined);
   const label = (ref: string) => catalogue.find((p) => p.ref === ref)?.label ?? ref;
 
   return <div className="grid gap-5">
-    <div className="on-navy grid justify-items-center gap-4 rounded-2xl bg-navy px-5 pt-7 pb-6 text-center text-white">
-      <VoiceOrb state={orb} />
+    <div className="on-navy grid justify-items-center gap-4 rounded-2xl bg-navy px-5 pt-6 pb-5 text-center text-white">
+      <VoiceOrb state={orb} small={!!summary} />
       <div aria-live="polite" className="w-full">
         {last?.role === "assistant" && !review && <p className="text-xl leading-snug font-medium whitespace-pre-line wrap-anywhere">{last.text}</p>}
         {last?.role === "assistant" && review && <p className="text-xl font-medium">C'est bien ça ?</p>}
         {last?.role === "technician" && <p className="text-navy-mute wrap-anywhere">« {last.text} »</p>}
         {heard && <p className="mt-3 text-[#5eead4] wrap-anywhere">« {heard} »</p>}
       </div>
-      {voice && phase === "listening" && micOn && <Button size="touch" className="w-full" onClick={() => mic.current?.stop()}>J'ai fini de parler</Button>}
+      {voice && phase === "listening" && micOn && !review && <Button size="touch" className="w-full" onClick={() => mic.current?.stop()}>J'ai fini de parler</Button>}
       {voice && phase === "waiting" && !review && <Button variant="primary" size="touch" className="w-full" onClick={hear}><Mic className="size-5" aria-hidden />Parler</Button>}
     </div>
     {error && <Failure message={error} />}
     {phase === "failed" && <Button variant="primary" size="touch" onClick={() => retry.current()}>Réessayer</Button>}
-    {review && last && <section className={cn(cardClass, "grid animate-enter gap-4 p-4")} aria-label="Compte rendu à confirmer">
+    {summary && <section className={cn(cardClass, "grid animate-enter gap-4 p-4")} aria-label="Compte rendu à confirmer">
       <h2 className="text-lg font-semibold">Compte rendu à confirmer</h2>
       {facts && <Facts items={[["Résultat", OUTCOME[facts.outcome]], ["Temps sur place", facts.minutes ? `${facts.minutes} min` : "Non précisé"],
         ["Pièces", facts.parts.length ? <ul>{facts.parts.map((p) => <li key={p.ref}>{p.ref.startsWith("FLUID-") ? `${p.qty.toLocaleString("fr-FR")} kg` : `${p.qty} ×`} {label(p.ref)} <span className="text-mute">({p.ref})</span>
           {!p.certain && <span className="flex items-center gap-1 font-medium text-warn-ink"><CircleAlert className="size-4" aria-hidden />Référence à vérifier au bureau</span>}</li>)}</ul> : "Aucune pièce avec référence"],
         ["À vérifier", facts.summary?.startsWith(UNSURE) && <span className="font-medium text-warn-ink">{facts.summary.replace(UNSURE, "")}</span>],
         ["Remarques", facts.observations]]} />}
-      <p className="border-t border-line pt-3 text-sm whitespace-pre-line text-mute wrap-anywhere">{last.text}</p>
-      {open && <><Button variant="primary" size="touch" onClick={() => answer.current("Oui, je confirme")}>Oui, je confirme</Button>
-        {voice && phase === "waiting" && <Button size="touch" onClick={hear}><Mic className="size-5" aria-hidden />Corriger à voix haute</Button>}</>}</section>}
+      {!facts && <p className="whitespace-pre-line wrap-anywhere">{summary.text}</p>}
+      {(open || sendingReview) && <><Button variant="primary" size="touch" busy={!!sendingReview} onClick={() => answer.current("Oui, je confirme")}>Oui, je confirme</Button>
+        {voice && phase === "waiting" && <Button size="touch" onClick={hear}><Mic className="size-5" aria-hidden />Corriger à voix haute</Button>}
+        {voice && phase === "listening" && micOn && <Button size="touch" onClick={() => mic.current?.stop()}>J'ai fini de parler</Button>}</>}
+      {facts && <Disclosure label="Texte lu par l'assistant"><p className="text-sm whitespace-pre-line text-mute wrap-anywhere">{summary.text}</p></Disclosure>}</section>}
     {likely.length > 0 && <div className="grid gap-2" role="group" aria-label="Pièces possibles"><p className="font-semibold">Choisis la pièce posée</p>
       {likely.map((p) => <Button size="touch" className="justify-start text-left" key={p.ref} onClick={() => answer.current(p.ref.startsWith("FLUID-") ? `La pièce posée est ${p.ref}` : `La pièce posée est ${p.ref}, une seule`)}>
         <span className="min-w-0 py-2 wrap-anywhere">{p.ref.startsWith("FLUID-") ? "" : "1 × "}{p.label}<span className="block text-sm font-normal text-mute">{p.ref}</span></span></Button>)}

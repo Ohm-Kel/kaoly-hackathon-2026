@@ -11,6 +11,7 @@ import { ring, unlockVoice } from "@/lib/ui/voice";
 
 export default function Technician() {
   const { data, error, reload } = useApi<{ snapshotDate: string; visits: Visit[] }>("/api/visits");
+  const catalogue = useApi<{ parts: { ref: string; label: string }[] }>("/api/catalogue").data?.parts ?? [];
   const [tech, setTech] = useState("");
   const [time, setTime] = useState("08:00"); // demonstration clock, always shown as such
   const [open, setOpen] = useState<string | null>(null);
@@ -102,7 +103,7 @@ export default function Technician() {
       {!reporting ? <><div className={cn(cardClass, "divide-y divide-line")}>
         <Item icon={Refrigerator} title="Appareil">{visit.equipment ? <>{visit.equipment.type}, {visit.equipment.brand} {visit.equipment.model}{visit.equipment.location && `, ${visit.equipment.location}`}</> : "À identifier sur place"}</Item>
         {visit.problem && <Item icon={TriangleAlert} title="Problème signalé">« {visit.problem} »</Item>}
-        {visit.expectedPart && <Item icon={Package} title="Pièce à emporter">{visit.expectedPart}</Item>}
+        {visit.expectedPart && <Item icon={Package} title="Pièce à emporter">{catalogue.find((p) => p.ref === visit.expectedPart)?.label} <span className="text-sm text-mute">{visit.expectedPart}</span></Item>}
         <Item icon={ShieldAlert} title="Contrat">{visit.contract ? visit.contract.plan : "Aucun"}</Item></div>
         {brief && <section className={cn(cardClass, "grid gap-1")}><h2 className="px-4 pt-4 font-semibold">Avant d'y aller</h2><div className="divide-y divide-line">{brief.map((line, i) => <BriefLine key={i} line={line} />)}</div></section>}
         {visit.status !== "completed" && visit.status !== "cancelled" && <div className="sticky bottom-0 -mx-4 grid gap-2 border-t border-line bg-canvas p-4"><Button variant="primary" size="touch" className="min-h-16 text-lg" onClick={() => start(visit.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button>

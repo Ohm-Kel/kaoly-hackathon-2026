@@ -34,7 +34,7 @@ const TONE: Record<Tone, string> = {
   warn: "bg-warn-soft text-warn-ink border-warn/25", bad: "bg-bad-soft text-bad-ink border-bad/20", teal: "bg-teal-soft text-teal-deep border-teal/20",
 };
 export function Badge({ tone = "neutral", icon: Icon, children }: { tone?: Tone; icon?: LucideIcon; children: ReactNode }) {
-  return <span className={cn("inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-xs font-medium", TONE[tone])}>
+  return <span className={cn("inline-flex w-fit items-center gap-1 self-start whitespace-nowrap rounded-md border px-1.5 py-0.5 text-xs font-medium", TONE[tone])}>
     {Icon && <Icon className="size-3.5 shrink-0" aria-hidden />}{children}</span>;
 }
 export const statusTone = (s: VisitStatus): Tone =>
@@ -72,7 +72,7 @@ export function Page({ title, intro, aside, children, width = "max-w-[90rem]" }:
       {intro && <p className="mt-1 max-w-2xl text-sm text-mute">{intro}</p>}</div>{aside}</header>{children}</main>;
 }
 export function Section({ title, icon: Icon, aside, children, className }: { title: string; icon?: LucideIcon; aside?: ReactNode; children: ReactNode; className?: string }) {
-  return <section className={cn("grid min-w-0 gap-3", className)}><div className="flex flex-wrap items-center justify-between gap-2">
+  return <section className={cn("grid min-w-0 content-start gap-3", className)}><div className="flex flex-wrap items-center justify-between gap-2">
     <h3 className="flex items-center gap-2 text-sm font-semibold">{Icon && <Icon className="size-4 text-teal-strong" aria-hidden />}{title}</h3>{aside}</div>{children}</section>;
 }
 export function Facts({ items }: { items: [string, ReactNode][] }) {

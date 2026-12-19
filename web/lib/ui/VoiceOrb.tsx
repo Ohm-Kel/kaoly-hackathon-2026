@@ -10,14 +10,14 @@ const LABEL: Record<OrbState, string> = {
 const ICON: Partial<Record<OrbState, LucideIcon>> = { opening: MicOff, listening: Mic, waiting: MessageCircle, confirm: Check, error: CircleAlert };
 
 /** Shows what the call is really doing. The listening waves appear only while the browser reports an open microphone. */
-export function VoiceOrb({ state }: { state: OrbState }) {
+export function VoiceOrb({ state, small }: { state: OrbState; small?: boolean }) {
   const Icon = ICON[state], busy = state === "connecting" || state === "processing" || state === "sending" || state === "opening";
-  return <div className="grid justify-items-center gap-4">
-    <div className="relative grid size-24 place-items-center" data-state={state} aria-hidden>
+  return <div className={cn("grid justify-items-center", small ? "gap-2" : "gap-4")}>
+    <div className={cn("relative grid place-items-center", small ? "size-14" : "size-24")} data-state={state} aria-hidden>
       {state === "listening" && <><span className="absolute inset-0 animate-wave rounded-full bg-teal" /><span className="absolute inset-0 animate-wave rounded-full bg-teal [animation-delay:0.9s]" /></>}
       {busy && <span className="absolute -inset-1.5 animate-turn rounded-full border-2 border-navy-2 border-t-[#5eead4]" />}
-      <span className={cn("relative grid size-24 place-items-center rounded-full transition-colors", state === "listening" || state === "speaking" || state === "confirm" ? "bg-teal-strong" : state === "error" ? "bg-bad-ink" : "bg-navy-2")}>
-        {state === "speaking" ? <span className="flex h-9 items-center gap-1">{[0, 0.15, 0.3, 0.15, 0].map((d, i) => <span key={i} className="h-full w-1 animate-talk rounded-full bg-white" style={{ animationDelay: `${d}s` }} />)}</span>
-          : Icon ? <Icon className="size-9" /> : <span className="size-3 rounded-full bg-[#5eead4]" />}</span></div>
+      <span className={cn("relative grid size-full place-items-center rounded-full transition-colors", state === "listening" || state === "speaking" || state === "confirm" ? "bg-teal-strong" : state === "error" ? "bg-bad-ink" : "bg-navy-2")}>
+        {state === "speaking" ? <span className={cn("flex items-center gap-1", small ? "h-6" : "h-9")}>{[0, 0.15, 0.3, 0.15, 0].map((d, i) => <span key={i} className="h-full w-1 animate-talk rounded-full bg-white" style={{ animationDelay: `${d}s` }} />)}</span>
+          : Icon ? <Icon className={small ? "size-6" : "size-9"} /> : <span className="size-3 rounded-full bg-[#5eead4]" />}</span></div>
     <p role="status" className="text-sm font-medium text-navy-mute">{LABEL[state]}</p></div>;
 }
