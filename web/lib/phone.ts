@@ -9,6 +9,8 @@ export function phoneConfig() {
   return sid && token && from && to && code ? { sid, token, from, to, code } : null;
 }
 const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
+/** During the event, technicians are called without typing a code, until this moment. Afterwards the code is asked again. */
+export const phoneOpen = () => phoneConfig() !== null && Date.now() < Date.parse(env("DEMO_PHONE_OPEN_UNTIL") ?? "");
 export const codeMatches = (given: string, code: string) => same(given.trim(), code);
 
 /** The public address Twilio calls back. On Vercel it never comes from the request. */

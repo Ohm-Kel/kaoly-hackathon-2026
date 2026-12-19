@@ -44,7 +44,8 @@ export const POST = (req: Request) => handle(async () => {
     if (!body.arrivedAt) { await remove("follow_ups", id); return Response.json({ visitId, arrivedAt: null }); }
     if (!body.arrivedAt.startsWith(visit.date)) return fail("L'arrivée doit être le jour de la visite", 400);
     await put("follow_ups", { id, visitId, kind: "arrival", at: body.arrivedAt });
-    return Response.json({ visitId, arrivedAt: body.arrivedAt });
+    const end = expectedEnd(visit, body.arrivedAt), followUp: FollowUp = { retry: false, visitId, technicianId: visit.technician.id, customer: visit.customer.name, end, arrivedAt: body.arrivedAt, usual: usualMinutes(visit), dueAt: plusMinutes(end, (await getRules()).callDelay) };
+    return Response.json({ visitId, arrivedAt: body.arrivedAt, followUp });
   }
   await put("follow_ups", { id: visitId, visitId, snoozedUntil: body.until });
   return Response.json({ visitId, until: body.until });

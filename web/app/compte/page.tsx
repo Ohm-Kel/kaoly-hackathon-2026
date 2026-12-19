@@ -38,7 +38,7 @@ export default function Account() {
           <Field label="Prix d'une heure de travail, en euros HT">{input("hour", { inputMode: "decimal", pattern: "[0-9 ]+([.,][0-9]{1,2})?" })}</Field>
           <Field label="Prix du déplacement, en euros HT">{input("travel", { inputMode: "decimal", pattern: "[0-9 ]+([.,][0-9]{1,2})?" })}</Field></div>
         <Field label="Vos agences" hint="Séparées par une virgule. Laissez vide si vous n'en avez qu'une">{input("sites", { required: false, placeholder: "Paris, Lyon", maxLength: 300 })}</Field>
-        <p className="text-sm text-mute">Pendant la démonstration, les e-mails partent dans la boîte de l'équipe Premier Passage, jamais aux adresses saisies ici. N'entrez pas de vraies données de clients.</p></>}
+        <p className="text-sm text-mute">Pendant la démonstration, les e-mails partent dans les boîtes de démonstration de Premier Passage, jamais aux adresses saisies ici. N'entrez pas de vraies données de clients.</p></>}
       {problem && <Failure message={problem} />}
       <Button type="submit" variant="primary" size="touch" busy={busy}>{creating ? "Créer le compte" : "Se connecter"}<ArrowRight className="size-4" aria-hidden /></Button></form>
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm"><Button onClick={flip}>{creating ? "J'ai déjà un compte" : "Créer un compte entreprise"}</Button>

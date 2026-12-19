@@ -1,21 +1,21 @@
-/** Starts a real call to the demonstration phone. Protected by a short code, because this site is public. */
+/** Starts a real call to the demonstration phone. This site is public: outside the event a short code is asked; always one call at a time, and a limit per hour. */
 import { z } from "zod";
 import { fail, handle } from "@/lib/api";
 import { list } from "@/lib/db/store";
 import { getVisit } from "@/lib/db/visits";
-import { codeMatches, dial, origin, phoneConfig, putCall } from "@/lib/phone";
+import { codeMatches, dial, origin, phoneConfig, phoneOpen, putCall } from "@/lib/phone";
 import { guardVisit } from "@/lib/session";
 import type { PhoneCall } from "@/lib/types";
 export const dynamic = "force-dynamic";
-const Body = z.object({ visitId: z.string().max(40), code: z.string().max(40) });
+const Body = z.object({ visitId: z.string().max(40), code: z.string().max(40).default("") });
 const MINUTE = 60_000;
 
-export const GET = () => handle(async () => Response.json({ available: phoneConfig() !== null }));
+export const GET = () => handle(async () => Response.json({ available: phoneConfig() !== null, open: phoneOpen() }));
 export const POST = (req: Request) => handle(async () => {
   const config = phoneConfig();
   if (!config) return fail("Le téléphone n'est pas configuré", 503);
   const { visitId, code } = Body.parse(await req.json());
-  if (!codeMatches(code, config.code)) return fail("Code incorrect", 403);
+  if (!phoneOpen() && !codeMatches(code, config.code)) return fail("Code incorrect", 403);
   const visit = await getVisit(visitId);
   if (!visit) return fail("Intervention introuvable", 404);
   guardVisit(req, visit);

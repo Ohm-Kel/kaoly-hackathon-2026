@@ -89,7 +89,7 @@ function Doc({ visit, doc, link, act }: { visit: string; doc: JobDoc; link?: str
     {typed && <Field label="Prix du devis, en euros HT"><input className={inputClass} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>}
     {problem && <Failure message={problem} />}
     {doc.status === "pending" && <div className="flex flex-wrap gap-2"><Button variant="primary" busy={busy} disabled={typed && !(value > 0)} onClick={() => decide("approved")}><Check className="size-4" aria-hidden />Valider et envoyer au client</Button><Button variant="danger" disabled={busy} onClick={() => decide("rejected")}><X className="size-4" aria-hidden />Refuser</Button></div>}
-    {link && <div className="grid gap-2"><p className="text-sm text-mute">Pendant l'essai, l'e-mail du client arrive dans notre boîte. Vous pouvez lui donner ce lien.</p><div className="flex flex-wrap gap-2"><CopyButton text={`${location.origin}${link}`} label="Copier le lien du client" /><a className="inline-flex min-h-10 items-center px-2 text-sm font-medium underline underline-offset-2" href={link} target="_blank" rel="noreferrer">Voir ce que reçoit le client</a></div></div>}</article>;
+    {link && <div className="grid gap-2"><p className="text-sm text-mute">Pendant l'essai, l'e-mail du client arrive dans une boîte de démonstration. Vous pouvez lui donner ce lien.</p><div className="flex flex-wrap gap-2"><CopyButton text={`${location.origin}${link}`} label="Copier le lien du client" /><a className="inline-flex min-h-10 items-center px-2 text-sm font-medium underline underline-offset-2" href={link} target="_blank" rel="noreferrer">Voir ce que reçoit le client</a></div></div>}</article>;
 }
 
 function Team({ data, act }: { data: SpaceView; act: Act }) {
