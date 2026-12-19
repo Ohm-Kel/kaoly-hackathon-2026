@@ -107,3 +107,10 @@ export function Timeline({ steps }: { steps: Step[] }) {
       <div className="min-w-0 border-b border-line pb-3 group-last:border-0 max-sm:col-start-2 sm:pt-2.5"><p className="font-semibold">{title}</p>
         {text && <div className="text-sm wrap-anywhere">{text}</div>}{source && <p className="mt-0.5 text-xs text-mute">{source}</p>}</div></li>)}</ol>;
 }
+
+/** One figure with its label. With `onClick` it filters the list below. */
+export function Tile({ value, label, note, tone = "neutral", pressed, onClick }: { value: ReactNode; label: string; note?: string; tone?: Tone; pressed?: boolean; onClick?: () => void }) {
+  const inside = <><span className={cn("block text-3xl leading-none font-semibold tracking-[-0.04em] tabular-nums", tone === "warn" && "text-warn-ink", tone === "bad" && "text-bad-ink", tone === "good" && "text-good-ink")}>{value}</span><span className="mt-2 block leading-snug font-medium">{label}</span>{note && <span className="mt-0.5 block text-sm leading-snug text-mute">{note}</span>}</>;
+  const look = "glass flex h-full min-w-0 flex-col items-start rounded-2xl p-4 text-left";
+  return onClick ? <button type="button" aria-pressed={pressed} onClick={onClick} className={cn(look, "w-full transition hover:shadow-lift", pressed && "outline-2 outline-accent")}>{inside}</button> : <div className={look}>{inside}</div>;
+}

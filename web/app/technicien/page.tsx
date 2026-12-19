@@ -16,10 +16,12 @@ import { useSession } from "@/lib/ui/session";
 import { ring, unlockVoice } from "@/lib/ui/voice";
 
 export default function Technician() {
-  const { data, error, reload } = useApi<{ snapshotDate: string; visits: Visit[] }>("/api/visits");
+  const { data, error, reload } = useApi<{ snapshotDate: string; visits: Visit[]; reported: string[] }>("/api/visits");
   const catalogue = useApi<{ parts: { ref: string; label: string }[] }>("/api/catalogue").data?.parts ?? [];
   const me = useSession(), tech = me?.technicianId ?? "";
   const [time, setTime] = useState("08:00"); // demonstration clock, always shown as such
+  const [typed, setTyped] = useState("08:00"); // being typed: 15:35 passes through other times, and none of them may ring
+  const goTo = (t: string) => { if (!t) return; setTyped(t); setTime(t); setCalm(false); setNotice(null); };
   const [open, setOpen] = useState<string | null>(null);
   const [mode, setMode] = useState<"call" | "form" | "phone" | null>(null);
   const [started, setStarted] = useState<Report | null>(null); // what the call already collected, if they switch to the form
@@ -36,6 +38,8 @@ export default function Technician() {
   const today = data?.snapshotDate ?? "";
   const mine = (data?.visits ?? []).filter((v) => v.date === today).sort((a, b) => a.slot.localeCompare(b.slot));
   const visit = mine.find((v) => v.id === open);
+  const reported = new Set(data?.reported ?? []), left = mine.filter((v) => !reported.has(v.id) && v.status !== "completed" && v.status !== "cancelled");
+  const next = left.find((v) => v.slot.split("-")[1] >= time) ?? left.at(-1); // the visit under way or to come, otherwise the last one without a report
 
   useEffect(() => {
     if (!tech || !today || reporting || ringing || calm) return;
@@ -61,7 +65,7 @@ export default function Technician() {
   const [brief, setBrief] = useState<string[] | null>(null);
   const [briefError, setBriefError] = useState<string | null>(null);
   const [briefTry, setBriefTry] = useState(0);
-  const opened = visit?.id;
+  const opened = visit?.id ?? next?.id;
   useEffect(() => {
     setBrief(null); setBriefError(null);
     if (!opened) return;
@@ -76,6 +80,10 @@ export default function Technician() {
     try { await call("/api/follow-ups", { visitId, arrivedAt: at }); setCalm(false); setMarks((n) => n + 1); } catch (e) { setNotice((e as Error).message); } finally { setMarking(false); }
   }
   const here = onSite.find((f) => f.visitId === open);
+  async function replay(visitId: string) {
+    setMarking(true); setNotice(null);
+    try { await call("/api/reports/rejouer", { visitId }); reload(); setMarks((n) => n + 1); } catch (e) { setNotice((e as Error).message); } finally { setMarking(false); }
+  }
   async function later() {
     if (!ringing) return;
     const [h, m] = time.split(":").map(Number);
@@ -102,6 +110,9 @@ export default function Technician() {
     if (paused) call("/api/follow-ups", { visitId: report.visitId, until: `${today}T${time < "23:00" ? String(Number(time.slice(0, 2)) + 1).padStart(2, "0") + time.slice(2) : "23:59"}` }).catch((e) => setNotice(e.message));
   }
 
+  const ends = [...new Set(mine.map((v) => v.slot.split("-")[1]))].map((e) => { const [h, m] = e.split(":").map(Number), s = h * 60 + m + 5; return { t: `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`, waits: left.some((v) => v.slot.endsWith(e)) }; });
+  const gone = mine.filter((v) => reported.has(v.id));
+  const advice = brief?.find((l) => l.startsWith("Pièce")) ?? brief?.[0];
   if (ringing) return <div className="halo fixed inset-0 z-30 overflow-y-auto" role="alertdialog" aria-modal="true" aria-labelledby="ring-title" aria-describedby="ring-client ring-why">
     <div className="mx-auto flex min-h-dvh max-w-md flex-col items-center px-6 pt-8 pb-8 text-center">
       <Mark /><p className="mt-2 font-semibold tracking-[-0.015em]">Appel de Premier Passage</p>
@@ -122,12 +133,21 @@ export default function Technician() {
       {notice && (sent ? <div role="status" className={cn(cardClass, "flex animate-enter items-center gap-4 p-4")}><span className="grid size-11 shrink-0 place-items-center rounded-full bg-good-soft text-good-ink"><Check className="size-6" aria-hidden /></span><p className="text-lg font-semibold">{notice}</p></div>
         : <Notice tone="neutral" role="status" icon={Clock}>{notice}</Notice>)}
       {!data && !error && <Loading label="Chargement des visites" rows={3} />}
+      {next && <section aria-labelledby="next" className="glass grid gap-4 rounded-3xl p-5"><div className="flex items-center justify-between gap-3"><h2 id="next" className="font-semibold text-accent-ink">{next.slot.split("-")[1] < time ? "Compte rendu à faire" : "Prochain rendez-vous"}</h2>{next.priority === "P1" && <Badge tone="bad">Urgent</Badge>}</div>
+        <div><p className="text-[1.75rem] leading-tight font-semibold tracking-[-0.035em] wrap-anywhere">{next.customer.name}</p><p className="mt-1 text-lg tabular-nums">{next.slot.replace("-", " à ")} <span className="text-mute">· {TYPE[next.type]}</span></p></div>
+        <div className="divide-y divide-line border-y border-line">{next.customer.address && <Item icon={MapPin}>{next.customer.address}</Item>}{next.equipment && <Item icon={Refrigerator}>{next.equipment.type}, {next.equipment.brand}</Item>}
+          {next.expectedPart && <Item icon={Package} title="Pièce à emporter">{catalogue.find((p) => p.ref === next.expectedPart)?.label ?? next.expectedPart}</Item>}{advice && <BriefLine line={advice} />}</div>
+        <Button variant="primary" size="touch" className="min-h-16 rounded-full! text-lg" onClick={() => start(next.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button>
+        <Button size="touch" onClick={() => { setOpen(next.id); setMode(null); setNotice(null); setSent(false); }}>Voir la fiche complète</Button></section>}
+      {data && mine.length > 0 && !next && <Notice tone="good" title="Journée terminée">Tous tes comptes rendus sont envoyés.</Notice>}
       {data && <div className={cn(cardClass, "grid gap-4 p-4")}>
-        <Field label="Heure simulée pour la démonstration" hint={<><span className="inline-block first-letter:uppercase">{today && day(today)}</span>. Sans compte rendu, l'écran sonne à la fin prévue de la visite.</>}><input className={cn(inputClass, "min-h-12 sm:text-base!")} type="time" value={time} onChange={(e) => { if (e.target.value) { setTime(e.target.value); setCalm(false); } }} /></Field></div>}
+        <Field label="Heure simulée pour la démonstration" hint={<><span className="inline-block first-letter:uppercase">{today && day(today)}</span>. Sans compte rendu, l'écran sonne à la fin prévue de la visite. Après avoir tapé une heure, appuyez sur Entrée.</>}><input className={cn(inputClass, "min-h-12 sm:text-base!")} type="time" value={typed} onChange={(e) => setTyped(e.target.value)} onBlur={() => typed ? typed !== time && goTo(typed) : setTyped(time)} onKeyDown={(e) => { if (e.key === "Enter") goTo(typed); }} /></Field>
+        <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-mute">Fin de visite :</span>{ends.map(({ t, waits }) => <Button key={t} aria-pressed={time === t} variant={waits ? "primary" : "secondary"} onClick={() => goTo(t)}><PhoneCall className="size-4" aria-hidden />Aller à {t}</Button>)}</div>
+        {gone.length > 0 && <Notice tone="good">Compte rendu déjà envoyé pour {gone.map((v) => v.customer.name).join(" et ")} : l'assistant n'appellera plus. Ouvrez la visite pour la rejouer.</Notice>}</div>}
       {tech && phone && <AutoCallSwitch code={autoCode} onChange={setAutoCode} />}
       {data && !mine.length && <Empty icon={Wrench} title="Aucune visite aujourd'hui">Tes visites du jour s'affichent ici.</Empty>}
       {mine.length > 0 && <section className="grid gap-3"><h2 className="mt-2 text-xl font-semibold tracking-[-0.025em]">{mine.length > 1 ? `${mine.length} visites aujourd'hui` : "1 visite aujourd'hui"}</h2>{mine.map((v) => <button type="button" className={cn(cardClass, "flex items-center gap-3 p-5 text-left transition hover:border-accent/40 hover:shadow-lift")} key={v.id} onClick={() => { setOpen(v.id); setMode(null); setNotice(null); setSent(false); }}>
-        <span className="grid min-w-0 flex-1 gap-1"><span className="flex flex-wrap items-center justify-between gap-2"><b className="font-semibold tabular-nums">{v.slot.replace("-", " à ")}</b><Badge tone={statusTone(v.status)}>{statusText(v.status)}</Badge></span>
+        <span className="grid min-w-0 flex-1 gap-1"><span className="flex flex-wrap items-center justify-between gap-2"><b className="font-semibold tabular-nums">{v.slot.replace("-", " à ")}</b><Badge tone={statusTone(v.status)}>{reported.has(v.id) ? "Compte rendu envoyé" : statusText(v.status)}</Badge></span>
           <span className="text-lg leading-snug font-medium">{v.customer.name}</span><span className="text-mute">{v.equipment?.type ?? "Appareil à préciser"}</span></span><ChevronRight className="size-5 shrink-0 text-mute" aria-hidden /></button>)}</section>}
     </>}
     {visit && <>
@@ -144,7 +164,8 @@ export default function Technician() {
         <Item icon={FileText} title="Intervention">{visit.id}</Item></div>
         {briefError && <Failure message={`Les conseils avant la visite ne sont pas disponibles. ${briefError}`} retry={() => setBriefTry(briefTry + 1)} />}
         {brief && <section className="glass grid gap-1 rounded-3xl px-5 py-4"><h2 className="text-xl font-semibold tracking-[-0.025em]">Avant d'y aller</h2><div className="divide-y divide-line">{brief.map((line, i) => <BriefLine key={i} line={line} />)}</div></section>}
-        {visit.status !== "completed" && visit.status !== "cancelled" && <>{notice && <Notice tone="warn" role="alert">{notice}</Notice>}
+        {reported.has(visit.id) && <Notice tone="good" role="status" title="Compte rendu déjà envoyé"><p>Le bureau l'a reçu. Dans cette démonstration, tu peux effacer ce compte rendu et sa facture pour refaire l'appel.</p><Button className="mt-2" busy={marking} onClick={() => replay(visit.id)}>Rejouer cette visite</Button></Notice>}
+        {!reported.has(visit.id) && visit.status !== "completed" && visit.status !== "cancelled" && <>{notice && <Notice tone="warn" role="alert">{notice}</Notice>}
           {here?.arrivedAt ? <div role="status" className={cn(cardClass, "flex animate-enter items-center gap-4 p-4")}><IconTile icon={MapPinCheck} tone="good" /><p className="min-w-0 flex-1"><b className="font-semibold">Sur place depuis {here.arrivedAt.slice(11)}</b><span className="block text-sm text-mute">Ce type de visite dure en général {lasts(here.usual ?? 0)}. Sans nouvelles, je t'appelle à {here.dueAt.slice(11)}.</span></p><Button variant="ghost" busy={marking} onClick={() => arrive(visit.id, null)}>Annuler</Button></div>
             : <Button size="touch" busy={marking} onClick={() => arrive(visit.id, `${today}T${time}`)}><MapPinCheck className="size-5" aria-hidden />Je suis sur place</Button>}
           <Button variant="primary" size="touch" className="z-10 min-h-16 rounded-full! text-lg max-lg:sticky max-lg:bottom-[calc(var(--dock)+env(safe-area-inset-bottom))]" onClick={() => start(visit.id)}><Mic className="size-5" aria-hidden />J'ai fini, je raconte</Button><div className="-mt-2 grid gap-2.5">
