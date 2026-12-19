@@ -1,5 +1,3 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import type { ConversationReply, InterventionPacket, Message, ReportFacts } from "@/lib/types";
 import { OUTCOME } from "@/lib/ui/labels";
@@ -166,27 +164,62 @@ export function validateTurn(raw: unknown, messages: Message[]): ConversationRep
   return { reply: done ? reply : review, done, report };
 }
 
+// Keep the provider schema and the stricter local validation in sync.
+const schema = z.toJSONSchema(turn, {
+  target: "draft-7",
+  override({ jsonSchema }) {
+    // Enforce string lengths locally for compatibility across models.
+    delete jsonSchema.minLength;
+    delete jsonSchema.maxLength;
+  },
+});
+delete schema.$schema;
+
+const responseBody = z.object({
+  status: z.literal("completed"),
+  output: z.array(z.discriminatedUnion("type", [
+    z.object({ type: z.literal("reasoning") }),
+    z.object({
+      type: z.literal("message"), role: z.literal("assistant"), status: z.literal("completed"),
+      content: z.tuple([z.object({ type: z.literal("output_text"), text: z.string() })]),
+    }),
+  ])),
+});
+
 export async function converse(visit: InterventionPacket, messages: Message[]): Promise<ConversationReply> {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new ConversationError(503, "Assistant non configuré.");
   const { id, branch, status, type, problem } = visit;
   const intervention = { id, branch, status, type, problem, equipment: visit.equipment, brief: buildBrief(visit) };
+  const signal = AbortSignal.timeout(20000);
   try {
-    const client = new Anthropic({ apiKey, timeout: 20000, maxRetries: 0 });
-    const answer = await client.messages.create({
-      model: process.env.ANTHROPIC_MODEL?.trim() || "claude-haiku-4-5",
-      max_tokens: 1800,
-      system: instructions,
-      output_config: { format: zodOutputFormat(turn) },
-      messages: [{ role: "user", content: JSON.stringify({ intervention, messages: messages.map((m, numero) => ({ numero, ...m })) }) }],
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      cache: "no-store",
+      signal,
+      body: JSON.stringify({
+        model: process.env.OPENAI_MODEL?.trim() || "gpt-4.1-mini",
+        store: false,
+        instructions,
+        input: JSON.stringify({ intervention, messages: messages.map((m, numero) => ({ numero, ...m })) }),
+        max_output_tokens: 1800,
+        text: { format: { type: "json_schema", name: "conversation", strict: true, schema } },
+      }),
     });
-    const [block] = answer.content;
-    if (answer.stop_reason !== "end_turn" || block?.type !== "text" || answer.content.length !== 1) return invalid();
-    return validateTurn(JSON.parse(block.text), messages);
+    if (response.status === 504 || response.status === 408) throw new ConversationError(504, "Délai dépassé. Réessaie.");
+    if (!response.ok) throw new ConversationError(503, "Assistant indisponible. Réessaie plus tard.");
+    const body = responseBody.safeParse(await response.json());
+    if (!body.success) return invalid();
+    const answers = body.data.output.filter(item => item.type === "message");
+    if (answers.length !== 1) return invalid();
+    return validateTurn(JSON.parse(answers[0].content[0].text), messages);
   } catch (error) {
     if (error instanceof ConversationError) throw error;
-    if (error instanceof Anthropic.APIConnectionTimeoutError) throw new ConversationError(504, "Délai dépassé. Réessaie.");
-    if (error instanceof Anthropic.APIError) throw new ConversationError(503, "Assistant indisponible. Réessaie plus tard.");
-    return invalid();
+    if (signal.aborted || (error instanceof Error && error.name === "TimeoutError")) {
+      throw new ConversationError(504, "Délai dépassé. Réessaie.");
+    }
+    if (error instanceof SyntaxError) return invalid();
+    throw new ConversationError(503, "Assistant indisponible. Réessaie plus tard.");
   }
 }

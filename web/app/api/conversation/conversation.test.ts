@@ -42,25 +42,47 @@ test("reject invented facts and prevent confirmation of uncertain parts", () => 
   assert.equal(validateTurn(question, messages).done, false);
 });
 
-test("route validates requests before calling Claude and handles provider failures", async t => {
+test("route validates requests before calling OpenAI and handles provider failures", async t => {
   const visits = await getInterventions();
   const visitId = visits[0].id;
-  const key = process.env.ANTHROPIC_API_KEY;
+  const key = process.env.OPENAI_API_KEY;
+  const model = process.env.OPENAI_MODEL;
   t.after(() => {
-    if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
-    else process.env.ANTHROPIC_API_KEY = key;
+    if (model === undefined) delete process.env.OPENAI_MODEL;
+    else process.env.OPENAI_MODEL = model;
+    if (key === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = key;
   });
-  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.OPENAI_API_KEY;
   assert.equal((await ask({ visitId: "absent", messages })).status, 404);
   assert.equal((await ask({ visitId, messages: [{ role: "system", text: "test" }] })).status, 400);
   assert.equal((await ask({ visitId, messages: [] })).status, 503);
-  process.env.ANTHROPIC_API_KEY = "unit-test";
+  process.env.OPENAI_API_KEY = "unit-test";
   let content = JSON.stringify(turn);
-  let request: { messages: { content: string }[] } | undefined;
-  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
-    request = JSON.parse(String(init.body));
+  process.env.OPENAI_MODEL = "test-model";
+  let request: { input: string } | undefined;
+  let status = "completed";
+  let type = "output_text";
+  let http = 200;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "https://api.openai.com/v1/responses");
+    assert.equal(init.method, "POST");
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer unit-test");
+    const payload = JSON.parse(String(init.body));
+    assert.equal(payload.model, "test-model");
+    assert.equal(payload.store, false);
+    assert.equal(payload.text.format.type, "json_schema");
+    assert.equal(payload.text.format.strict, true);
+    assert.equal(payload.text.format.schema.additionalProperties, false);
+    assert.ok(payload.text.format.schema.required.includes("mentions"));
+    assert.ok(!String(init.body).includes("unit-test"));
+    request = payload;
     if (!content) throw new Error("offline");
-    return Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: content }] });
+    if (http !== 200) return Response.json({ error: "unit-test" }, { status: http });
+    return Response.json({ status, output: [
+      { type: "reasoning" },
+      { type: "message", role: "assistant", status, content: [{ type, text: content }] },
+    ] });
   });
   const sample = visits.filter(v => v.problem === null || v.id === "PLAN-2026-0055" || v.id === visitId);
   assert.ok(sample.some(v => v.id === "PLAN-2026-0055"));
@@ -69,12 +91,25 @@ test("route validates requests before calling Claude and handles provider failur
     const response = await ask({ visitId: visit.id, messages });
     assert.deepEqual(await response.json(), validateTurn(turn, messages));
     assert.ok(request);
-    const { intervention } = JSON.parse(request.messages[0].content);
+    const { intervention } = JSON.parse(request.input);
     assert.equal(intervention.id, visit.id);
     assert.equal(intervention.status, visit.status);
     assert.equal(intervention.problem, visit.problem);
     if (visit.expectedPart) assert.ok(intervention.brief.includes(visit.expectedPart));
   }
+  status = "incomplete";
+  assert.equal((await ask({ visitId, messages })).status, 502);
+  status = "completed";
+  type = "refusal";
+  assert.equal((await ask({ visitId, messages })).status, 502);
+  type = "output_text";
+  http = 429;
+  const limited = await ask({ visitId, messages });
+  assert.equal(limited.status, 503);
+  assert.doesNotMatch(await limited.text(), /unit-test/);
+  http = 504;
+  assert.equal((await ask({ visitId, messages })).status, 504);
+  http = 200;
   content = "{";
   assert.equal((await ask({ visitId, messages })).status, 502);
   content = "";
