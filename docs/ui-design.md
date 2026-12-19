@@ -14,7 +14,10 @@ The redesign changes pages, shared interface components and styles only. APIs, d
 ## Rules
 
 - Status always has a word, never colour alone.
-- Teal `#0D9488` is for marks and icons. White text sits on the darker `#0F766E`, because white on `#0D9488` is below the WCAG AA contrast ratio. Text on soft orange, red and green backgrounds uses a darker shade for the same reason.
+- Indigo `#4F46E5` is the only action colour. Emerald, amber and red always carry a status or a subject, never decoration. Text on a soft surface uses the darker `-ink` shade, to meet WCAG AA contrast.
+- Secondary text is `#64748B` on white cards and slightly darker on the page background and tinted surfaces, where `#64748B` falls below WCAG AA.
+- `IconTile` gives each subject its colour: Lundi amber, Interventions indigo, Technicien violet, Documents emerald.
+- The only gradients are the assistant's indigo-to-violet sphere and its pale halo.
 - The listening animation appears only after the browser reports that the microphone has started (`onstart`).
 - Screens display amounts and counts from the API. They never calculate an amount.
 - A failed request shows the error and a retry button, never substitute data.

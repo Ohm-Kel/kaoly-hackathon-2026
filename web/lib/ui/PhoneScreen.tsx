@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PhoneCall, Visit } from "../types";
 import { call as api, useApi } from "./api";
 import { Button, cardClass, cn, Failure, Field, inputClass } from "./kit";
+import { Waves } from "./VoiceOrb";
 const STATE: Record<PhoneCall["state"], string> = {
   calling: "Le téléphone sonne", talking: "Appel en cours", done: "Compte rendu envoyé au bureau",
   unanswered: "Pas de réponse", failed: "L'appel n'a pas pu partir", incomplete: "Appel terminé sans compte rendu",
@@ -33,12 +34,12 @@ export function PhoneScreen({ visit, onDone, onScreen }: { visit: Visit; onDone:
       <p>L'assistant appelle le téléphone de démonstration de l'équipe. Aucun numéro du fichier Brévane n'est appelé.</p>
       <Field label="Code de l'équipe"><input className={cn(inputClass, "min-h-12 sm:text-base!")} inputMode="numeric" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
       <Button type="submit" variant="primary" size="touch" busy={busy} disabled={!code.trim()}>{busy ? "Numérotation…" : id ? "Rappeler" : "Appeler"}</Button></form>}
-    {id && <div className="flex items-center gap-4 rounded-2xl bg-navy p-5 text-white" role="status">
-      <span className="relative grid size-12 shrink-0 place-items-center" aria-hidden>{!ended && <span className="absolute inset-0 animate-wave rounded-full bg-teal" />}
-        <span className={cn("relative grid size-12 place-items-center rounded-full", ended && state !== "done" ? "bg-navy-2" : "bg-teal-strong")}><Icon className="size-5" /></span></span>
+    {id && <div className="flex items-center gap-4 halo rounded-3xl border border-line p-5 shadow-card" role="status">
+      <span className="relative grid size-12 shrink-0 place-items-center" aria-hidden>{!ended && <Waves />}
+        <span className={cn("relative grid size-12 place-items-center rounded-full", state === "done" ? "bg-good-ink text-white" : ended ? "bg-warn-soft text-warn-ink" : "orb text-white")}><Icon className="size-5" /></span></span>
       <b className="text-lg font-semibold">{STATE[state]}</b></div>}
     {call && call.messages.length > 0 && <ol className="grid max-h-[46vh] gap-2 overflow-y-auto" tabIndex={0} aria-label="Conversation en direct" aria-live="polite">{call.messages.map((m, i) =>
-      <li key={i} className={cn("max-w-[88%] rounded-xl px-3.5 py-2.5 whitespace-pre-line wrap-anywhere", m.role === "assistant" ? "justify-self-start border border-line bg-card" : "justify-self-end bg-teal-soft")}><span className="sr-only">{m.role === "assistant" ? "Assistant : " : "Technicien : "}</span>{m.text}</li>)}<li ref={end} aria-hidden /></ol>}
+      <li key={i} className={cn("max-w-[88%] rounded-xl px-3.5 py-2.5 whitespace-pre-line wrap-anywhere", m.role === "assistant" ? "justify-self-start border border-line bg-card" : "justify-self-end bg-primary-soft")}><span className="sr-only">{m.role === "assistant" ? "Assistant : " : "Technicien : "}</span>{m.text}</li>)}<li ref={end} aria-hidden /></ol>}
     {(error || (id && lost)) && <Failure message={(error ?? lost)!} />}
     {call?.state === "done" ? <Button variant="primary" size="touch" onClick={onDone}>Terminer</Button>
       : <Button size="touch" onClick={onScreen}>Répondre à l'écran à la place</Button>}

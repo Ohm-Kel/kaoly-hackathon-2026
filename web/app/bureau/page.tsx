@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, Check, ChevronRight, CircleAlert, ClipboardCheck, FileText, Inbox, ListChecks, PencilLine, Wrench, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, CircleAlert, ClipboardCheck, FileCheck2, FileText, Inbox, ListChecks, PencilLine, Wrench, X } from "lucide-react";
 import { useState } from "react";
 import type { Draft, Report, Visit } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
@@ -14,7 +14,7 @@ const STATE = { pending: "À valider", approved: "Validé", rejected: "Refusé" 
 const KIND = { invoice: "Facture", quote: "Devis" };
 const when = (d: string) => new Date(d).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const State = ({ draft }: { draft: Draft }) => draft.status === "pending" ? <Badge tone={LEVEL_TONE[draft.level]} icon={LEVEL_ICON[draft.level]}>{draft.totalHT === null ? "Prix à saisir" : LEVEL[draft.level]}</Badge>
-  : <Badge tone={draft.status === "approved" ? "teal" : "neutral"} icon={draft.status === "approved" ? Check : X}>{STATE[draft.status]}</Badge>;
+  : <Badge tone={draft.status === "approved" ? "good" : "neutral"} icon={draft.status === "approved" ? Check : X}>{STATE[draft.status]}</Badge>;
 
 export default function Office() {
   const catalogue = useApi<{ parts: { ref: string; label: string }[] }>("/api/catalogue").data?.parts ?? [];
@@ -42,13 +42,13 @@ export default function Office() {
   const open = draft ? draft.checks.filter((c) => c.level !== "green") : [];
   const queue = (title: string, list: Doc[]) => list.length > 0 && <section><h2 className="flex items-center justify-between border-b border-line bg-hover px-4 py-2.5 text-xs font-medium text-mute"><span>{title}</span><span className="tabular-nums">{list.length}</span></h2>
     <ul>{list.map(({ draft: d, visit: v }) => { const todo = d.checks.filter((c) => c.level !== "green"); return <li key={d.id} className="border-b border-line last:border-0">
-      <button type="button" aria-current={d.id === draft?.id} onClick={() => pick(d.id)} className={cn("flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover focus-visible:-outline-offset-2", d.id === draft?.id && "lg:bg-teal-soft lg:shadow-[inset_3px_0_0_var(--color-teal)]")}>
+      <button type="button" aria-current={d.id === draft?.id} onClick={() => pick(d.id)} className={cn("flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover focus-visible:-outline-offset-2", d.id === draft?.id && "lg:bg-primary-soft lg:shadow-[inset_3px_0_0_var(--color-primary)]")}>
         <span className="grid min-w-0 flex-1 gap-1"><span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{v?.customer.name ?? d.visitId}</span><span className="shrink-0 text-sm font-semibold tabular-nums">{d.totalHT === null ? "—" : `${euros(d.totalHT)} HT`}</span></span>
           <span className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-mute">{KIND[d.kind]} · {v ? TYPE[v.type] : d.visitId} · reçu le {when(d.createdAt)}</span><State draft={d} /></span>
           {d.status === "pending" && todo[0] && <span className="text-xs wrap-anywhere text-mute">{todo[0].text}{todo.length > 1 && ` (+ ${todo.length - 1})`}</span>}</span>
         <ChevronRight className="size-4 shrink-0 text-mute lg:hidden" aria-hidden /></button></li>; })}</ul></section>;
 
-  return <Page title="Documents à valider" intro="Les prix viennent du barème et du contrat. Rien n'est envoyé sans votre accord.">
+  return <Page icon={FileCheck2} tone="good" title="Documents à valider" intro="Les prix viennent du barème et du contrat. Rien n'est envoyé sans votre accord.">
     {error && <Failure message={error} retry={reload} />}
     {!data && !error && <Loading label="Chargement des documents" />}
     {data && !docs.length && <Empty icon={Inbox} title="Aucun document pour l'instant">Ils arrivent ici dès qu'un technicien envoie son compte rendu.</Empty>}
@@ -70,7 +70,7 @@ export default function Office() {
                   ["À identifier", report.summary?.startsWith(UNSURE) && <span className="font-medium text-bad-ink">{report.summary.replace(UNSURE, "")}</span>],
                   ["Remarques", report.observations ?? (report.summary?.startsWith(UNSURE) ? null : report.summary)], ["Saisie", report.source === "voice" ? "À la voix" : "À la main"]]} />
                 {report.transcript.length > 0 && <Disclosure label="Paroles du technicien"><ul className="grid gap-1.5 text-sm">{report.transcript.filter((m) => m.role === "technician").map((m, i) => <li key={i} className="wrap-anywhere">« {m.text} »</li>)}</ul></Disclosure>}</Section>}
-              {visit && <Section title="Visite" icon={Wrench}><Facts items={[["Intervention", `${TYPE[visit.type]} du ${day(visit.date)}`], ["Technicien", `${visit.technician.name}, ${visit.branch}`], ["Appareil", visit.equipment && `${visit.equipment.type}, ${visit.equipment.brand}`], ["Contrat", visit.contract?.plan ?? "Aucun"], ["Numéro", draft.visitId]]} /></Section>}
+              {visit && <Section title="Visite" icon={Wrench} tone="violet"><Facts items={[["Intervention", `${TYPE[visit.type]} du ${day(visit.date)}`], ["Technicien", `${visit.technician.name}, ${visit.branch}`], ["Appareil", visit.equipment && `${visit.equipment.type}, ${visit.equipment.brand}`], ["Contrat", visit.contract?.plan ?? "Aucun"], ["Numéro", draft.visitId]]} /></Section>}
             </div>
             <Section title="Aperçu du document" icon={FileText} aside={<Badge>Brouillon, non envoyé</Badge>}>
               <div className="rounded-lg border border-line"><div className="flex flex-wrap justify-between gap-3 border-b border-line p-4 text-sm"><div><p className="font-semibold">Brévane Froid &amp; Cuisine</p><p className="text-mute">{KIND[draft.kind]}, brouillon {draft.id}</p></div>
@@ -78,13 +78,13 @@ export default function Office() {
                 <table className="w-full text-left text-sm"><thead className="text-xs text-mute"><tr><th className="px-4 py-2.5 font-medium">Ligne</th><th className="px-4 py-2.5 text-right font-medium">Montant HT</th></tr></thead>
                   <tbody>{draft.lines.map((l, i) => <tr key={i} className="border-t border-line align-top"><td className="px-4 py-3 wrap-anywhere">{l.label}<span className="block text-xs text-mute">{l.detail}</span></td><td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{draft.totalHT === null ? "à saisir" : euros(l.amount)}</td></tr>)}</tbody>
                   {draft.totalHT !== null && <tfoot><tr className="border-t border-line bg-hover font-semibold"><td className="px-4 py-3">Total HT</td><td className="px-4 py-3 text-right text-base whitespace-nowrap tabular-nums">{euros(draft.totalHT)}</td></tr></tfoot>}</table></div></Section>
-            <Section title="Contrôles" icon={ListChecks}><ul className="grid gap-2 text-sm">{draft.checks.map((c, i) => <li key={i} className="grid gap-1 sm:grid-cols-[7rem_1fr]"><Badge tone={LEVEL_TONE[c.level]} icon={LEVEL_ICON[c.level]}>{CHECK[c.level]}</Badge><span>{c.text}</span></li>)}</ul></Section>
+            <Section title="Contrôles" icon={ListChecks} tone="good"><ul className="grid gap-2 text-sm">{draft.checks.map((c, i) => <li key={i} className="grid gap-1 sm:grid-cols-[7rem_1fr]"><Badge tone={LEVEL_TONE[c.level]} icon={LEVEL_ICON[c.level]}>{CHECK[c.level]}</Badge><span>{c.text}</span></li>)}</ul></Section>
           </div>
           <footer className="grid gap-4 rounded-b-xl border-t border-line bg-hover p-4 sm:sticky sm:bottom-0 sm:px-6">
             {problem && <Failure message={problem} />}
             {draft.status === "pending" ? <>
               {draft.kind === "quote" && <div className="grid items-end gap-3 sm:grid-cols-[14rem_1fr]"><Field label="Prix du devis, en euros HT"><input className={inputClass} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
-                <label className="flex min-h-10 items-center gap-2.5 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-teal-strong" checked={ceo} onChange={(e) => setCeo(e.target.checked)} />Signature de la présidente (obligatoire au-delà de 20 000 €)</label></div>}
+                <label className="flex min-h-10 items-center gap-2.5 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-primary" checked={ceo} onChange={(e) => setCeo(e.target.checked)} />Signature de la présidente (obligatoire au-delà de 20 000 €)</label></div>}
               <div className="flex flex-wrap gap-2"><Button variant="primary" className="basis-full sm:basis-auto" disabled={busy || (draft.kind === "invoice" ? blocked : !price)} onClick={() => decide("approved")}><Check className="size-4" aria-hidden />Valider</Button>
                 <Button className="flex-1 sm:flex-none" disabled={busy} onClick={() => setFix(true)}><PencilLine className="size-4" aria-hidden />{blocked ? "Corriger pour pouvoir valider" : "Corriger le compte rendu"}</Button>
                 <Button variant="danger" className="flex-1 sm:ml-auto sm:flex-none" disabled={busy} onClick={() => decide("rejected")}>Refuser</Button></div></>

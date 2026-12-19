@@ -1,5 +1,5 @@
 "use client";
-import { AlertTriangle, CalendarClock, Check, ChevronLeft, ChevronRight, Package, PackageSearch, PhoneCall, Receipt, Route, SearchCheck, SearchX, Wrench, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, Check, ChevronLeft, ChevronRight, ClipboardList, Package, PackageSearch, PhoneCall, Receipt, Route, SearchCheck, SearchX, Wrench, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { InterventionPacket, Visit, VisitStatus } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
@@ -14,7 +14,7 @@ const machine = (v: Visit) => v.equipment ? `${v.equipment.type}, ${v.equipment.
 const doubt = (v: InterventionPacket) => v.preflight.necessity.status === "to_check";
 const Advice = ({ visit }: { visit: InterventionPacket }) => doubt(visit) ? <Badge tone="warn" icon={AlertTriangle}>À vérifier</Badge> : <Badge tone="good" icon={Check}>Visite utile</Badge>;
 const State = ({ status }: { status: VisitStatus }) => <Badge tone={statusTone(status)}>{statusText(status)}</Badge>;
-const Priority = ({ visit }: { visit: Visit }) => <span className={cn("text-sm", visit.priority === "P1" && "font-semibold text-bad-ink")}>{PRIORITY[visit.priority]}</span>;
+const Priority = ({ visit }: { visit: Visit }) => <span className={cn("text-sm", "inline-flex items-center gap-1.5", visit.priority === "P1" && "font-semibold text-bad-ink")}>{visit.priority === "P1" && <span className="size-1.5 rounded-full bg-bad" aria-hidden />}{PRIORITY[visit.priority]}</span>;
 
 export default function Dispatch() {
   const packets = useApi<{ interventions: InterventionPacket[] } | InterventionPacket[]>("/api/interventions");
@@ -54,7 +54,7 @@ export default function Dispatch() {
     catch (e) { setProblem((e as Error).message); } finally { setBusy(false); }
   }
   const error = packets.error ?? live.error;
-  return <Page title="Ce trajet est-il utile ?" intro="Chaque visite prévue est comparée à l'historique de Brévane. Données exportées le 1er décembre 2026.">
+  return <Page icon={ClipboardList} title="Ce trajet est-il utile ?" intro="Chaque visite prévue est comparée à l'historique de Brévane. Données exportées le 1er décembre 2026.">
     {error && <Failure message={error} retry={() => { packets.reload(); live.reload(); }} />}
     {problem && !visit && <Failure message={problem} />}
     {!ready && !error && <Loading label="Chargement des visites" rows={8} />}
@@ -62,7 +62,7 @@ export default function Dispatch() {
       <div className="grid gap-3">
         <div className="flex min-w-0 gap-1 overflow-x-auto border-b border-line" role="group" aria-label="Jour">{dates.map((d) =>
           <button key={d} type="button" aria-pressed={d === date} onClick={() => { setDate(d); setState(""); }}
-            className={cn("-mb-px min-h-11 shrink-0 border-b-2 px-3 text-sm font-medium first-letter:uppercase focus-visible:-outline-offset-2", d === date ? "border-teal text-ink" : "border-transparent text-mute hover:text-ink")}>
+            className={cn("-mb-px min-h-11 shrink-0 border-b-2 px-3 text-sm font-medium first-letter:uppercase focus-visible:-outline-offset-2", d === date ? "border-primary text-primary-ink" : "border-transparent text-mute hover:text-ink")}>
             <span className="inline-block first-letter:uppercase">{new Date(`${d}T12:00`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })}</span></button>)}</div>
         <div className="flex flex-wrap items-center gap-2">
           <select aria-label="Agence" className={cn(inputClass, "w-auto!")} value={branch} onChange={(e) => { setBranch(e.target.value); setState(""); }}><option value="">Paris et Lyon</option><option>Paris</option><option>Lyon</option></select>
@@ -75,13 +75,13 @@ export default function Dispatch() {
           <thead className="border-b border-line bg-hover text-xs text-mute"><tr>
             <th className="px-4 py-2.5 font-medium">Créneau</th><th className="px-3 py-2.5 font-medium">Client</th><th className="hidden px-3 py-2.5 font-medium xl:table-cell">Appareil</th><th className="px-3 py-2.5 font-medium">Technicien</th>
             <th className="hidden px-3 py-2.5 font-medium lg:table-cell">Agence</th><th className="hidden px-3 py-2.5 font-medium lg:table-cell">Priorité</th><th className="px-3 py-2.5 font-medium">État</th><th className="px-3 py-2.5 font-medium">Avant le départ</th><th className="w-10"><span className="sr-only">Ouvrir</span></th></tr></thead>
-          <tbody>{rows.map((v) => <tr key={v.id} onClick={() => show(v.id)} className="group cursor-pointer border-b border-line transition-colors last:border-0 hover:bg-hover">
+          <tbody>{rows.map((v) => <tr key={v.id} onClick={() => show(v.id)} className="group cursor-pointer border-b border-line transition-colors last:border-0 hover:bg-primary-soft/50">
             <td className="px-4 py-3 font-medium whitespace-nowrap tabular-nums">{hours(v.slot)}</td>
-            <td className="px-3 py-3"><button type="button" className="rounded text-left font-medium group-hover:underline" onClick={(e) => { e.stopPropagation(); show(v.id); }}>{v.customer.name}</button>
+            <td className="px-3 py-3"><button type="button" className="rounded text-left font-medium transition-colors group-hover:text-primary-ink" onClick={(e) => { e.stopPropagation(); show(v.id); }}>{v.customer.name}</button>
               <span className="block text-xs text-mute">{TYPE[v.type]}<span className="xl:hidden"> · {machine(v)}</span></span></td>
             <td className="hidden px-3 py-3 xl:table-cell">{machine(v)}</td><td className="px-3 py-3">{v.technician.name}<span className="block text-xs text-mute lg:hidden">{v.branch}</span></td>
             <td className="hidden px-3 py-3 lg:table-cell">{v.branch}</td><td className="hidden px-3 py-3 lg:table-cell"><Priority visit={v} /></td><td className="px-3 py-3"><State status={v.status} /></td><td className="px-3 py-3"><Advice visit={v} /></td>
-            <td className="pr-3 text-mute"><ChevronRight className="size-4" aria-hidden /></td></tr>)}</tbody></table></div>
+            <td className="pr-3 text-mute"><ChevronRight className="size-4 transition group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden /></td></tr>)}</tbody></table></div>
         <ul className="grid gap-2 md:hidden">{rows.map((v) => <li key={v.id}><button type="button" onClick={() => show(v.id)} className={cn(cardClass, "grid w-full gap-2 p-4 text-left")}>
           <span className="flex items-center justify-between gap-2"><b className="font-semibold tabular-nums">{hours(v.slot)}</b><Advice visit={v} /></span>
           <span><span className="block font-medium">{v.customer.name}</span><span className="block text-sm text-mute">{TYPE[v.type]} · {machine(v)}</span></span>
@@ -131,20 +131,20 @@ function Evidence({ visit }: { visit: InterventionPacket }) {
   const steps: Step[] = [...proof.map(past),
     // The service gives the invoice number, not its date: say so rather than guess one.
     ...necessity.evidence.filter((id) => id.startsWith("FA")).map((id): Step => ({ key: id, when: "date non précisée ici", title: "Intervention facturée", source: `Facture ${id}`, icon: Receipt, tone: "good" })),
-    { key: "plan", when: short(visit.date), title: visit.status === "cancelled" ? "Visite annulée par la régulation" : unsure ? "Visite toujours au planning" : "Visite prévue", text: unsure && visit.status !== "cancelled" ? "Elle semble faire double emploi. À confirmer avec le client." : undefined, source: visit.id, icon: CalendarClock, tone: unsure ? "warn" : "teal" }];
+    { key: "plan", when: short(visit.date), title: visit.status === "cancelled" ? "Visite annulée par la régulation" : unsure ? "Visite toujours au planning" : "Visite prévue", text: unsure && visit.status !== "cancelled" ? "Elle semble faire double emploi. À confirmer avec le client." : undefined, source: visit.id, icon: CalendarClock, tone: unsure ? "warn" : "brand" }];
   return <>
     <div className="grid gap-4"><div className="flex flex-wrap gap-1.5"><Advice visit={visit} /><State status={visit.status} /><Badge>{TYPE[visit.type]}</Badge><Badge tone={visit.priority === "P1" ? "bad" : "neutral"}>{PRIORITY[visit.priority]}</Badge><Badge>{visit.branch}</Badge></div>
       <Facts items={[["Appareil", machine(visit)], ["Problème signalé", visit.problem && `« ${visit.problem} »`], ["Adresse", visit.customer.address], ["Contrat", visit.contract?.plan ?? "Aucun"]]} /></div>
     <Section title="La visite est-elle nécessaire ?" icon={Route}>
       <Notice tone={unsure ? "warn" : "good"} title={unsure ? "Cette visite a peut-être déjà été faite" : "Visite utile"}>{named}</Notice>
       {proof.length > 0 && <Timeline steps={steps} />}</Section>
-    <Section title="Les pièces nécessaires sont-elles disponibles ?" icon={PackageSearch}>
+    <Section title="Les pièces nécessaires sont-elles disponibles ?" icon={PackageSearch} tone="violet">
       {!parts.length && <p className="text-sm text-mute">Aucune pièce à prévoir dans le dossier.</p>}
       {parts.map((p) => <div key={p.ref} className="overflow-hidden rounded-lg border border-line text-sm"><div className="p-3"><p className="font-semibold">{p.label}</p><p className="text-xs text-mute">{p.ref}</p><p className="mt-1">{p.reason}</p></div>
         {p.stock.length ? <ul className="border-t border-line bg-hover">{p.stock.map((s) => <li key={s.place} className="flex justify-between gap-3 border-b border-line px-3 py-2 last:border-0"><span>{s.place}</span><span className="font-medium whitespace-nowrap tabular-nums">{s.qty} en stock</span></li>)}</ul>
           : <p className="border-t border-line bg-hover px-3 py-2 text-mute">Pas trouvée dans le stock enregistré</p>}</div>)}
       {parts.length > 0 && <Notice>Stock enregistré au 1er décembre, à confirmer sur place avant de partir.</Notice>}</Section>
-    <Section title="Y a-t-il autre chose à vérifier ?" icon={SearchCheck}>
+    <Section title="Y a-t-il autre chose à vérifier ?" icon={SearchCheck} tone="warn">
       {!concerns.length ? <p className="text-sm text-mute">Aucun autre point ouvert retrouvé dans l'historique.</p> : <>
         <ul className="grid gap-2">{concerns.map((c) => <li key={c.sourceId + c.text} className="rounded-lg border border-line p-3 text-sm">{c.text}<p className="mt-1 text-xs text-mute">Noté le {short(c.date)}, {c.sourceId}</p></li>)}</ul>
         <p className="text-sm text-mute">Le technicien le voit sur sa fiche. Tout travail en plus demande l'accord du client.</p></>}</Section>

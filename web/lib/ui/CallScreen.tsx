@@ -99,13 +99,13 @@ export function CallScreen({ visit, onDone, onForm }: {
   const label = (ref: string) => catalogue.find((p) => p.ref === ref)?.label ?? ref;
 
   return <div className="grid gap-5">
-    <div className="on-navy grid justify-items-center gap-4 rounded-2xl bg-navy px-5 pt-6 pb-5 text-center text-white">
+    <div className={cn("halo grid justify-items-center gap-5 rounded-3xl border border-line px-5 pb-5 text-center shadow-card", summary ? "pt-5" : "pt-9")}>
       <VoiceOrb state={orb} small={!!summary} />
       <div aria-live="polite" className="w-full">
-        {last?.role === "assistant" && !review && <p className="text-xl leading-snug font-medium whitespace-pre-line wrap-anywhere">{last.text}</p>}
-        {last?.role === "assistant" && review && <p className="text-xl font-medium">C'est bien ça ?</p>}
-        {last?.role === "technician" && <p className="text-navy-mute wrap-anywhere">« {last.text} »</p>}
-        {heard && <p className="mt-3 text-[#5eead4] wrap-anywhere">« {heard} »</p>}
+        {last?.role === "assistant" && !review && <p className="text-[1.375rem] leading-snug font-semibold tracking-[-0.015em] whitespace-pre-line wrap-anywhere">{last.text}</p>}
+        {last?.role === "assistant" && review && <p className="text-[1.375rem] font-semibold tracking-[-0.015em]">C'est bien ça ?</p>}
+        {last?.role === "technician" && <p className="text-lg text-mute wrap-anywhere">« {last.text} »</p>}
+        {heard && <p className="mt-3 text-lg text-violet-ink wrap-anywhere">« {heard} »</p>}
       </div>
       {voice && phase === "listening" && micOn && !review && <Button size="touch" className="w-full" onClick={() => mic.current?.stop()}>J'ai fini de parler</Button>}
       {voice && phase === "waiting" && !review && <Button variant="primary" size="touch" className="w-full" onClick={hear}><Mic className="size-5" aria-hidden />Parler</Button>}
@@ -133,7 +133,7 @@ export function CallScreen({ visit, onDone, onForm }: {
       <input className={cn(inputClass, "min-h-13 min-w-0 flex-1 rounded-xl sm:text-base!")} aria-label="Répondre par écrit" placeholder="Ou écris ta réponse" value={typed} maxLength={1000}
         onChange={(e) => { setTyped(e.target.value); if (phase === "listening") { mic.current?.cancel(); mic.current = null; setHeard(""); setPhase("waiting"); } }} />
       <Button type="submit" size="touch" aria-label="Envoyer" disabled={!open || !typed.trim()}><SendHorizontal className="size-5" aria-hidden /></Button></form>
-    {earlier.length > 0 && <Disclosure label="Début de la conversation"><ol className="grid gap-2 text-sm">{earlier.map((m, i) => <li key={i} className={cn("max-w-[88%] rounded-xl px-3 py-2 whitespace-pre-line wrap-anywhere", m.role === "assistant" ? "justify-self-start border border-line bg-card" : "justify-self-end bg-teal-soft")}>
+    {earlier.length > 0 && <Disclosure label="Début de la conversation"><ol className="grid gap-2 text-sm">{earlier.map((m, i) => <li key={i} className={cn("max-w-[88%] rounded-xl px-3 py-2 whitespace-pre-line wrap-anywhere", m.role === "assistant" ? "justify-self-start border border-line bg-card" : "justify-self-end bg-primary-soft")}>
       <span className="sr-only">{m.role === "assistant" ? "Assistant : " : "Toi : "}</span>{m.text}</li>)}</ol></Disclosure>}
     <Button variant="ghost" size="touch" disabled={phase === "sending"} onClick={() => onForm(facts, messages)}><Keyboard className="size-5" aria-hidden />Remplir à la main</Button>
   </div>;

@@ -37,21 +37,21 @@ export function ReportForm({ visit, initial, office = false, onDone }: { visit: 
   const box = cn(inputClass, "min-h-12 sm:text-base!");
   return <div className="grid gap-5">
     <div className="grid gap-2"><p className="text-sm font-medium" id="outcome">Résultat de la visite</p><div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="outcome">{(Object.keys(OUTCOME) as Outcome[]).map((o) =>
-      <Button size="touch" key={o} aria-pressed={outcome === o} className={cn("px-2!", outcome === o && "border-teal-strong bg-teal-soft text-teal-deep ring-1 ring-teal-strong hover:bg-teal-soft")} onClick={() => setOutcome(o)}>{OUTCOME[o]}</Button>)}</div></div>
+      <Button size="touch" key={o} aria-pressed={outcome === o} className={cn("px-2!", outcome === o && "border-primary bg-primary-soft text-primary-ink ring-1 ring-primary hover:bg-primary-soft")} onClick={() => setOutcome(o)}>{OUTCOME[o]}</Button>)}</div></div>
     {worked && <>
       <Field label="Temps sur place, en minutes"><input className={box} inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value.replace(/\D/g, "").slice(0, 4))} /></Field>
       <div className="grid gap-2"><p className="text-sm font-medium">Pièces posées</p>
-        {visit.expectedPart && !parts.some((p) => p.ref === visit.expectedPart) && <Button size="touch" className="justify-start text-left" onClick={() => addPart(visit.expectedPart!)}><Plus className="size-5 shrink-0 text-teal-strong" aria-hidden /><span className="py-2">Ajouter la pièce prévue : {label(visit.expectedPart)}</span></Button>}
+        {visit.expectedPart && !parts.some((p) => p.ref === visit.expectedPart) && <Button size="touch" className="justify-start text-left" onClick={() => addPart(visit.expectedPart!)}><Plus className="size-5 shrink-0 text-primary" aria-hidden /><span className="py-2">Ajouter la pièce prévue : {label(visit.expectedPart)}</span></Button>}
         {parts.map((p) => <div className="flex items-center gap-2 rounded-xl border border-line bg-card p-3" key={p.ref}><span className="min-w-0 flex-1 wrap-anywhere">{label(p.ref)}<span className="block text-xs text-mute">{p.ref}</span></span>
           <input className={cn(box, "w-20!")} aria-label={`Quantité, ${label(p.ref)}`} type="number" min={0.1} step={p.ref.startsWith("FLUID-") ? 0.1 : 1} value={p.qty} onChange={(e) => setParts(parts.map((x) => x.ref === p.ref ? { ...x, qty: Number(e.target.value) } : x))} />
           <Button variant="ghost" className="size-12 px-0!" aria-label={`Retirer ${label(p.ref)}`} onClick={() => setParts(parts.filter((x) => x.ref !== p.ref))}><Trash2 className="size-5" aria-hidden /></Button></div>)}
         <input className={box} aria-label="Chercher une pièce" placeholder="Chercher : ventilateur, joint, pompe…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        {found.map((p) => <Button size="touch" className="justify-start text-left" key={p.ref} onClick={() => addPart(p.ref)}><Plus className="size-5 shrink-0 text-teal-strong" aria-hidden /><span className="min-w-0 py-2">{p.label}<span className="block text-sm font-normal text-mute">{p.ref}</span></span></Button>)}
+        {found.map((p) => <Button size="touch" className="justify-start text-left" key={p.ref} onClick={() => addPart(p.ref)}><Plus className="size-5 shrink-0 text-primary" aria-hidden /><span className="min-w-0 py-2">{p.label}<span className="block text-sm font-normal text-mute">{p.ref}</span></span></Button>)}
         {words.length > 0 && data && !found.length && <p className="text-sm text-mute">Aucune pièce trouvée. Essayez un autre mot.</p>}
       </div></>}
     {outcome && <Field label="Remarques"><textarea className={cn(box, "py-2.5")} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>}
     {toCheck && <Notice tone="warn" title="Une pièce a été citée sans référence exacte"><p>{initial?.summary?.replace(UNSURE, "")}</p><p>Ajoutez-la ci-dessus si elle doit être facturée.</p>
-      <label className="mt-2 flex min-h-11 items-center gap-3 font-medium"><input type="checkbox" className="size-5 shrink-0 accent-teal-strong" checked={checked} onChange={(e) => setChecked(e.target.checked)} />J'ai vérifié les pièces posées</label></Notice>}
+      <label className="mt-2 flex min-h-11 items-center gap-3 font-medium"><input type="checkbox" className="size-5 shrink-0 accent-primary" checked={checked} onChange={(e) => setChecked(e.target.checked)} />J'ai vérifié les pièces posées</label></Notice>}
     {error && <Failure message={error} />}
     <Button variant="primary" size="touch" busy={busy} disabled={!outcome || (toCheck && !checked)} onClick={send}>{busy ? "Envoi…" : office ? "Enregistrer la correction" : "Envoyer le compte rendu"}</Button>
   </div>;
