@@ -78,4 +78,5 @@ export interface PhoneCall {
   id: string; visitId: string; kind: "call"; startedAt: string;
   state: "calling" | "talking" | "done" | "unanswered" | "failed" | "incomplete";
   messages: Message[]; turns: number; silences: number;
+  ready?: string; // an answer that took too long for the operator and is fetched a moment later
 }
