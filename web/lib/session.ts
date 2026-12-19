@@ -30,6 +30,10 @@ export function unseal(value: string | undefined): Session | null {
     return until > Date.now() && Object.hasOwn(ROLES, session.role) ? session : null;
   } catch { return null; }
 }
+/** Each technician's own five digits, always the same for the same person. In the demonstration any five digits open the door, and the screen says so; TECHNICIAN_CODES=strict asks for the right ones. */
+export const technicianCode = (id: string) => String(10_000 + parseInt(createHmac("sha256", sign(id, "technician")).digest("hex").slice(0, 12), 16) % 90_000);
+export const strictCodes = () => process.env.TECHNICIAN_CODES?.trim() === "strict";
+export const codeOpens = (id: string, code: string) => /^\d{5}$/.test(code) && (!strictCodes() || timingSafeEqual(Buffer.from(code), Buffer.from(technicianCode(id))));
 /** The address a customer receives: it opens one document and nothing else. */
 const token = (use: string, id: string) => `${Buffer.from(id).toString("base64url")}.${sign(id, use)}`;
 export const clientToken = (id: string) => token("client", id);

@@ -3,12 +3,12 @@ import { Check, Copy, KeyRound, Play, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { call, useApi } from "@/lib/ui/api";
 import { ImportPlanning } from "@/lib/ui/ImportPlanning";
-import { Badge, Button, Failure, Field, inputClass, Loading, Notice, Page } from "@/lib/ui/kit";
+import { Badge, Button, Disclosure, Failure, Field, inputClass, Loading, Notice, Page } from "@/lib/ui/kit";
 import { RulesForm } from "@/lib/ui/RulesForm";
 import type { Rules } from "@/lib/types";
 import { Sphere } from "@/lib/ui/Sphere";
 interface Key { id: string; name: string; hint: string; createdAt: string }
-interface Data { snapshotDate: string; sources: { branch: string; tool: string; what: string; rows: number }[]; keys: Key[]; rules: Rules; services: Record<"voice" | "phone" | "mail", boolean> }
+interface Data { codes: { name: string; branch: string; code: string }[]; strictCodes: boolean; snapshotDate: string; sources: { branch: string; tool: string; what: string; rows: number }[]; keys: Key[]; rules: Rules; services: Record<"voice" | "phone" | "mail", boolean> }
 const SERVICE = { voice: "Assistant vocal", phone: "Appel au téléphone", mail: "Courriel au bureau" };
 const ROUTES: [string, string, string][] = [
   ["GET", "/api/v1/visits", "Les visites prévues, avec notre avis sur chacune"],
@@ -53,6 +53,8 @@ export default function Connections() {
         <ul className="grid gap-x-8 border-t border-line sm:grid-cols-2 xl:grid-cols-3">{data.sources.map((s) => <li key={s.branch + s.tool + s.what} className="flex items-baseline justify-between gap-3 border-b border-line py-3"><span><b className="font-semibold">{s.tool}</b> <span className="text-mute">{s.branch}, {s.what.toLowerCase()}</span></span><span className="font-semibold tabular-nums">{s.rows.toLocaleString("fr-FR")}</span></li>)}</ul>
         <ul className="flex flex-wrap gap-2.5">{(Object.keys(SERVICE) as (keyof typeof SERVICE)[]).map((k) => <li key={k}><Badge tone={data.services[k] ? "good" : "neutral"} icon={data.services[k] ? Check : X}>{SERVICE[k]} : {data.services[k] ? "configuré" : "non configuré"}</Badge></li>)}</ul></section>
       <section aria-labelledby="rules" className={panel}><div><h2 id="rules" className={heading}>Qui est prévenu, et quand</h2><p className="mt-1 text-mute">Le technicien est appelé, le bureau et la présidente reçoivent un courriel, le client reçoit le document validé. Dans cette démonstration, tous ces messages vont à l'équipe, jamais aux contacts du fichier.</p></div><RulesForm rules={data.rules} /></section>
+      <section aria-labelledby="codes" className={panel}><div><h2 id="codes" className={heading}>Codes des techniciens</h2><p className="mt-1 text-mute">Chaque technicien choisit son nom et entre son code, une fois par appareil.{!data.strictCodes && " Dans cette démonstration, n'importe quels 5 chiffres fonctionnent."}</p></div>
+        <Disclosure label={`Voir les ${data.codes.length} codes`}><ul className="grid gap-x-8 border-t border-line sm:grid-cols-2 xl:grid-cols-3">{data.codes.map((c) => <li key={c.name + c.branch} className="flex items-baseline justify-between gap-3 border-b border-line py-2.5"><span>{c.name} <span className="text-mute">{c.branch}</span></span><b className="font-mono font-semibold tabular-nums">{c.code}</b></li>)}</ul></Disclosure></section>
       <section aria-labelledby="file" className={panel}><div><h2 id="file" className={heading}>Déposer un fichier</h2><p className="mt-1 text-mute">L'assistant reconnaît les colonnes, vous confirmez, et chaque visite est comparée à l'historique de Brévane.</p>
         <div className="mt-4 grid gap-5 sm:grid-cols-2"><div><h3 className="font-semibold">Votre planning est dans Excel ?</h3><ol className="mt-1 grid list-decimal gap-1 pl-5 text-sm"><li>Ouvrez-le, puis Fichier, Enregistrer sous.</li><li>Choisissez le format <b className="font-medium">CSV (séparateur : point-virgule)</b>.</li><li>Déposez le fichier ici. Refaites-le quand le planning change : Excel n'est pas relié en direct.</li></ol></div>
           <div><h3 className="font-semibold">Les colonnes</h3><p className="mt-1 text-sm"><b className="font-medium">Obligatoire :</b> le code du client. <b className="font-medium">Pour un avis précis :</b> la date, la pièce attendue et le type de visite. Le numéro de visite est utile pour s'y retrouver.</p><a className="mt-1 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4" href="/modele-planning.csv" download>Télécharger le modèle à remplir</a></div></div></div><ImportPlanning /></section>
