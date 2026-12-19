@@ -76,7 +76,7 @@ export function Section({ title, icon: Icon, aside, children, className }: { tit
     <h3 className="flex items-center gap-2 text-sm font-semibold">{Icon && <Icon className="size-4 text-teal-strong" aria-hidden />}{title}</h3>{aside}</div>{children}</section>;
 }
 export function Facts({ items }: { items: [string, ReactNode][] }) {
-  return <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-4 gap-y-2 text-sm">{items.filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) =>
+  return <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-4 gap-y-2 text-sm">{items.filter(([, v]) => v !== null && v !== undefined && v !== false && v !== "").map(([k, v]) =>
     <div key={k} className="contents"><dt className="text-mute">{k}</dt><dd className="min-w-0 wrap-anywhere">{v}</dd></div>)}</dl>;
 }
 export function Disclosure({ label, children }: { label: string; children: ReactNode }) {
