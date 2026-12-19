@@ -1,8 +1,14 @@
-/** Signed session cookie. Server-side only. Demonstration accounts have no password, so that anyone can try every role. */
+/** Signed session cookie. Server-side only. A device signs in once with its company's password and stays signed in: technicians never type it again. */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { ROLES, type Session } from "./roles";
 export const COOKIE = "pp-session";
-export const LASTS = 12 * 3600; // seconds
+export const LASTS = 90 * 24 * 3600; // seconds, counted again each time someone enters
+const DEVICE = "pp-brevane";
+/** Shown on the sign-in page, as the event asks, unless a private one is set. */
+export const DEMO_PASSWORD = "brevane-2026";
+const privatePassword = () => process.env.BREVANE_PASSWORD?.trim() || null;
+export const brevanePassword = () => privatePassword() ?? DEMO_PASSWORD;
+export const shownPassword = () => privatePassword() ? null : DEMO_PASSWORD;
 
 export class AccessError extends Error { constructor(public status: 401 | 403, message: string) { super(message); } }
 function sign(text: string, use = "session") {
@@ -38,7 +44,20 @@ function readToken(use: string, token: string): string | null {
   return a.length === b.length && timingSafeEqual(a, b) ? id : null;
 }
 export const sessionCookie = (value: string, age = LASTS) => `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${process.env.VERCEL ? "; Secure" : ""}`;
-export const sessionOf = (req: Request) => unseal(req.headers.get("cookie")?.split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1));
+const cookie = (req: Request, name: string) => req.headers.get("cookie")?.split(/;\s*/).find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1);
+/** This device has given Brévane's password. Changing the password signs every device out. */
+export const deviceCookie = (out = false) => { const until = Date.now() + LASTS * 1000; return `${DEVICE}=${out ? "" : `${until}.${sign(`${until}:${brevanePassword()}`, "device")}`}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${out ? 0 : LASTS}${process.env.VERCEL ? "; Secure" : ""}`; };
+export function knowsBrevane(req: Request): boolean {
+  const [until, mark] = (cookie(req, DEVICE) ?? "").split(".");
+  if (!mark || !(Number(until) > Date.now())) return false;
+  const a = Buffer.from(mark), b = Buffer.from(sign(`${until}:${brevanePassword()}`, "device"));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+/** Who is asking. Brévane's posts only count on a device that has signed in to Brévane. */
+export function sessionOf(req: Request): Session | null {
+  const s = unseal(cookie(req, COOKIE));
+  return s && (s.role === "entreprise" || knowsBrevane(req)) ? s : null;
+}
 
 /** A technician only reaches the visits planned for them. */
 export function guardVisit(req: Request, visit: { technician: { id: string } } | null) {

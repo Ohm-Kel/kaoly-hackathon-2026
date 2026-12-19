@@ -38,6 +38,6 @@ export default function SignIn() {
         <Field label="Votre nom"><select className={cn(inputClass, "min-h-12 sm:text-base!")} value={tech} disabled={!data} onChange={(e) => setTech(e.target.value)}><option value="">{data ? "Choisir un nom" : "Chargement…"}</option>{data?.technicians.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.branch})</option>)}</select></Field>
         <Button type="submit" variant="primary" size="touch" busy={busy === role} disabled={!tech || busy !== null}>Entrer<ArrowRight className="size-4" aria-hidden /></Button></form>
         : <Button variant="primary" size="touch" busy={busy === role} disabled={busy !== null} aria-label={`Entrer : ${ROLES[role].label}`} onClick={() => go(role)}>Entrer<ArrowRight className="size-4" aria-hidden /></Button>}</li>)}</ul>
-    <p className="text-sm text-mute">Comptes de démonstration : un clic suffit, sans mot de passe. <a className="font-medium text-ink underline underline-offset-2" href="/compte">Votre entreprise a un compte ?</a></p>
+    <p className="text-sm text-mute">Cet appareil reste connecté à Brévane : le mot de passe n'est plus demandé. <button type="button" className="min-h-9 font-medium text-ink underline underline-offset-2" onClick={() => fetch("/api/connexion", { method: "DELETE" }).then(() => location.assign("/compte"), () => setProblem("Pas de réponse du serveur"))}>Se déconnecter de Brévane</button></p>
   </main>;
 }

@@ -13,13 +13,13 @@ const PLACES: { role: Role; sphere: SphereName; at: string }[] = [
 const TURN_SECONDS = 160;
 
 /** The four people of the product, drifting around its name: choosing one signs in. The orbit slows to a stop under a pointer, a finger or keyboard focus. */
-export function Orbit({ children }: { children: React.ReactNode }) {
+export function Orbit({ known, children }: { known: boolean; children: React.ReactNode }) {
   const list = useRef<HTMLUListElement>(null), held = useRef(false), stopped = useRef(false);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState<Role | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   async function go(role: Role) {
-    if (role === "technicien") return location.assign("/connexion?role=technicien"); // a technician also says who they are
+    if (role === "technicien" || !known) return location.assign(`/connexion?role=${role}`); // the password once per device, and a technician also says who they are
     setBusy(role); setProblem(null);
     try { await enter(role, ROLES[role].home); } catch (e) { setProblem((e as Error).message); setBusy(null); }
   }

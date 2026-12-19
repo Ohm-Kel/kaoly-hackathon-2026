@@ -1,8 +1,8 @@
 "use client";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
-import { call } from "@/lib/ui/api";
-import { Button, Dot, Failure, Field, inputClass, titleClass } from "@/lib/ui/kit";
+import { call, useApi } from "@/lib/ui/api";
+import { Button, Dot, Failure, Field, inputClass, Notice, titleClass } from "@/lib/ui/kit";
 const big = `${inputClass} min-h-12 sm:text-base!`;
 const EMPTY = { name: "", password: "", ceo: "", office: "", sites: "", hour: "", travel: "" };
 const amount = (s: string) => Number(s.replace(",", ".").replace(/\s/g, ""));
@@ -13,7 +13,13 @@ export default function Account() {
   const [f, setF] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => { setCreating(new URLSearchParams(location.search).has("creer")); }, []);
+  const demo = useApi<{ demo: string | null }>("/api/compte/connexion").data?.demo;
+  const [next, setNext] = useState<string | null>(null); // the page they wanted, only ever one of Brévane's posts
+  useEffect(() => {
+    const q = new URLSearchParams(location.search), to = q.get("suite");
+    setCreating(q.has("creer"));
+    if (to === "/connexion" || to?.startsWith("/connexion?")) { setNext(to); setF((x) => ({ ...x, name: "Brévane" })); }
+  }, []);
   const input = (key: keyof typeof EMPTY, more: React.InputHTMLAttributes<HTMLInputElement> = {}) => <input className={big} name={key} required value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} {...more} />;
   async function send() {
     setBusy(true); setProblem(null);
@@ -21,13 +27,14 @@ export default function Account() {
       const { name, password } = f;
       const { home } = await call<{ home: string }>(creating ? "/api/compte" : "/api/compte/connexion", creating
         ? { name, password, ceo: f.ceo, office: f.office, sites: f.sites.split(",").map((s) => s.trim()).filter(Boolean), hour: amount(f.hour), travel: amount(f.travel) } : { name, password });
-      location.assign(home);
+      location.assign(home === "/connexion" && next ? next : home);
     } catch (e) { setProblem((e as Error).message); setBusy(false); }
   }
   const flip = () => { setCreating(!creating); setProblem(null); };
   return <main id="contenu" className="mx-auto grid w-full max-w-2xl gap-8 px-4 pt-7 sm:px-6 lg:pt-12">
     <header><h1 className={titleClass}>{creating ? "Créer un compte" : "Se connecter"}<Dot /></h1>
       <p className="mt-3 flex items-center gap-3.5 text-lg"><span className="h-0.5 w-9 shrink-0 rounded-full bg-accent" aria-hidden />{creating ? "L'espace privé de votre entreprise" : "Le compte de votre entreprise"}</p></header>
+    {!creating && demo && <Notice title="Compte de démonstration"><p>Entreprise <b>Brévane</b>, mot de passe <b className="font-mono">{demo}</b></p><Button className="mt-2" onClick={() => setF({ ...f, name: "Brévane", password: demo })}>Remplir pour moi</Button></Notice>}
     <form className="glass grid gap-5 rounded-3xl p-5 sm:p-8" onSubmit={(e) => { e.preventDefault(); send(); }}>
       <Field label="Nom de l'entreprise">{input("name", { autoComplete: "organization", maxLength: 60 })}</Field>
       <Field label="Mot de passe" hint={creating ? "8 caractères au minimum" : undefined}>{input("password", { type: "password", autoComplete: creating ? "new-password" : "current-password", minLength: creating ? 8 : undefined })}</Field>
@@ -42,6 +49,6 @@ export default function Account() {
       {problem && <Failure message={problem} />}
       <Button type="submit" variant="primary" size="touch" busy={busy}>{creating ? "Créer le compte" : "Se connecter"}<ArrowRight className="size-4" aria-hidden /></Button></form>
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm"><Button onClick={flip}>{creating ? "J'ai déjà un compte" : "Créer un compte entreprise"}</Button>
-      {!creating && <p className="text-mute">Compte de démonstration : <b className="text-ink">Brévane</b>, mot de passe <b className="font-mono text-ink">brevane-2026</b></p>}</div>
+      {!creating && <p className="text-mute">Une seule fois par appareil : il reste ensuite connecté.</p>}</div>
   </main>;
 }
