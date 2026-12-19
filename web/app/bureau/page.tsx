@@ -38,7 +38,7 @@ export default function Office() {
       <div className="card stack">
         <div><h2>{doc.draft.kind === "invoice" ? "Brouillon de facture" : "Brouillon de devis"}, {doc.visit?.customer.name}</h2>
           <div className="mute small">{doc.visit?.equipment?.type} · {doc.visit?.technician.name} · Visite {doc.draft.visitId}</div></div>
-        {fix && doc.visit ? <><ReportForm visit={doc.visit} initial={doc.report} onDone={() => { setFix(false); setProblem(null); reload(); }} /><button className="btn" onClick={() => setFix(false)}>Annuler la correction</button></> : <>
+        {fix && doc.visit ? <><ReportForm office visit={doc.visit} initial={doc.report} onDone={() => { setFix(false); setProblem(null); reload(); }} /><button className="btn" onClick={() => setFix(false)}>Annuler la correction</button></> : <>
           {doc.report && <div><b>Compte rendu : {OUTCOME[doc.report.outcome].toLowerCase()}</b>{(doc.report.summary || doc.report.observations) && <p className="mute">{doc.report.summary ?? doc.report.observations}</p>}
             {doc.report.transcript.length > 0 && <details><summary>Paroles du technicien</summary>{doc.report.transcript.filter((m) => m.role === "technician").map((m, i) => <p key={i}>« {m.text} »</p>)}</details>}</div>}
           <div className="tablewrap"><table><thead><tr><th>Ligne</th><th className="num">Montant HT</th></tr></thead>
@@ -50,7 +50,7 @@ export default function Office() {
             {doc.draft.kind === "quote" && <><label className="field"><span>Prix du devis, en euros HT</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
               <label className="row"><input type="checkbox" style={{ width: 22, minHeight: 22 }} checked={ceo} onChange={(e) => setCeo(e.target.checked)} /><span>Signature de la présidente (obligatoire au-delà de 20 000 €)</span></label></>}
             <div className="row"><button className="btn main" disabled={busy || (doc.draft.kind === "invoice" ? doc.draft.level === "red" : !price)} onClick={() => decide("approved")}>Valider</button>
-              <button className="btn" disabled={busy} onClick={() => setFix(true)}>Corriger le compte rendu</button><button className="btn" disabled={busy} onClick={() => decide("rejected")}>Refuser</button></div></>
+              <button className="btn" disabled={busy} onClick={() => setFix(true)}>{doc.draft.level === "red" && doc.draft.kind === "invoice" ? "Corriger pour pouvoir valider" : "Corriger le compte rendu"}</button><button className="btn" disabled={busy} onClick={() => decide("rejected")}>Refuser</button></div></>
           : <div className={`card ${doc.draft.status === "approved" ? "green" : "orange"}`}>{STATE[doc.draft.status]}{doc.draft.decidedAt && ` le ${new Date(doc.draft.decidedAt).toLocaleString("fr-FR")}`}{doc.draft.decidedBy === "ceo" ? ", par la présidente" : doc.draft.decidedBy === "office" ? ", par le bureau" : doc.draft.decidedBy ? `. ${doc.draft.decidedBy}` : ""}</div>}
         </>}</div></div>}
   </main>;

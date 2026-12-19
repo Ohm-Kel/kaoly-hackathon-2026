@@ -47,3 +47,13 @@ export async function put<N extends Name>(table: N, row: Tables[N]): Promise<voi
   const { error } = await client.from(table).upsert({ id: row.id, visit_id, data: row, updated_at: new Date().toISOString() });
   if (error) throw new StoreError(`Enregistrement impossible : ${error.message}`);
 }
+
+/** Empties the five tables of this app. The company data is read-only and lives elsewhere. */
+export async function clearAll(): Promise<void> {
+  if (!client) { local(); return writeFileSync(FILE, "{}"); }
+  const names: Name[] = ["approvals", "drafts", "reports", "follow_ups", "visit_states"];
+  for (const name of names) {
+    const { error } = await client.from(name).delete().not("id", "is", null);
+    if (error) throw new StoreError(`Remise à zéro impossible : ${error.message}`);
+  }
+}

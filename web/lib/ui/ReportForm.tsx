@@ -2,9 +2,9 @@
 import { useState } from "react";
 import type { Draft, Outcome, Report, ReportPart, Visit } from "../types";
 import { call, useApi } from "./api";
-import { OUTCOME } from "./labels";
+import { OUTCOME, UNSURE } from "./labels";
 
-export function ReportForm({ visit, initial, onDone }: { visit: Visit; initial?: Report | null; onDone: (r: { report: Report; drafts: Draft[] }) => void }) {
+export function ReportForm({ visit, initial, office = false, onDone }: { visit: Visit; office?: boolean; initial?: Report | null; onDone: (r: { report: Report; drafts: Draft[] }) => void }) {
   const { data } = useApi<{ parts: { ref: string; label: string }[] }>("/api/catalogue");
   const [outcome, setOutcome] = useState<Outcome | null>(initial?.outcome ?? null);
   const [minutes, setMinutes] = useState(initial?.minutes?.toString() ?? "");
@@ -13,6 +13,8 @@ export function ReportForm({ visit, initial, onDone }: { visit: Visit; initial?:
   const [notes, setNotes] = useState(initial?.observations ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const toCheck = office && (initial?.summary?.startsWith(UNSURE) || (initial?.parts ?? []).some((p) => !p.certain));
   const label = (ref: string) => data?.parts.find((p) => p.ref === ref)?.label ?? ref;
   const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   const words = plain(search).split(/\s+/).filter(Boolean);
@@ -26,6 +28,7 @@ export function ReportForm({ visit, initial, onDone }: { visit: Visit; initial?:
       onDone(await call("/api/reports", {
         visitId: visit.id, source: initial?.source ?? "form", outcome, minutes: worked && minutes ? Number(minutes) : null,
         parts: worked ? parts : [], observations: notes.trim() || null, summary: initial?.summary ?? null, transcript: initial?.transcript ?? [],
+        ...(toCheck && checked ? { partsChecked: true } : {}),
       }));
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
@@ -44,7 +47,9 @@ export function ReportForm({ visit, initial, onDone }: { visit: Visit; initial?:
         {words.length > 0 && data && !found.length && <span className="small mute">Aucune pièce trouvée. Essayez un autre mot.</span>}
       </div></>}
     {outcome && <label className="field"><span>Remarques</span><textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>}
+    {toCheck && <div className="card orange stack"><b>Une pièce a été citée sans référence exacte</b><span>{initial?.summary?.replace(UNSURE, "")}</span><span>Ajoutez-la ci-dessus si elle doit être facturée.</span>
+      <label className="row" style={{ flexWrap: "nowrap" }}><input type="checkbox" style={{ width: 22, minHeight: 22 }} checked={checked} onChange={(e) => setChecked(e.target.checked)} /><span>J'ai vérifié les pièces posées</span></label></div>}
     {error && <div className="err" role="alert">{error}</div>}
-    <button type="button" className="btn main big" disabled={!outcome || busy} onClick={send}>{busy ? "Envoi…" : "Envoyer le compte rendu"}</button>
+    <button type="button" className="btn main big" disabled={!outcome || busy || (toCheck && !checked)} onClick={send}>{busy ? "Envoi…" : office ? "Enregistrer la correction" : "Envoyer le compte rendu"}</button>
   </div>;
 }

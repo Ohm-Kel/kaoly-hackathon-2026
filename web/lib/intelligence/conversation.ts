@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ConversationReply, InterventionPacket, Message, ReportFacts } from "@/lib/types";
-import { OUTCOME } from "@/lib/ui/labels";
+import { OUTCOME, UNSURE } from "@/lib/ui/labels";
 import { isCatalogueRef } from "@/lib/intelligence/parts";
 import { buildBrief } from "./brief";
 
@@ -172,7 +172,7 @@ export function validateTurn(raw: unknown, messages: Message[]): ConversationRep
       const limit = Math.floor(1500 / quotes.length);
       const evidence = quotes.map(q => "« " + (q.length > limit ? q.slice(0, limit) + "…" : q) + " »").join(" ");
       const work = evidence.includes(report.summary) ? "" : " — " + report.summary;
-      report.summary = "Référence incertaine, à vérifier au bureau — " + evidence + work;
+      report.summary = UNSURE + evidence + work;
     }
     const next = sources.find(index => !asked.has(index));
     if (next !== undefined) return { done: false, reply: clarification(messages[next].text), report };

@@ -19,7 +19,7 @@ export const GET = (req: Request) => handle(async () => {
     .filter((v) => !technician || v.technician.id === technician)
     .map((v) => ({ visitId: v.id, technicianId: v.technician.id, customer: v.customer.name, slotEnd: `${v.date}T${v.slot.split("-")[1]}` }))
     .filter((f) => f.slotEnd <= now && !reported.has(f.visitId) && (until.get(f.visitId) ?? "") <= now)
-    .sort((a, b) => a.slotEnd.localeCompare(b.slotEnd));
+    .sort((a, b) => b.slotEnd.localeCompare(a.slotEnd)); // the visit that just ended first, while it is fresh
   return Response.json({ now, followUps });
 });
 

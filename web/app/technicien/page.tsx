@@ -15,6 +15,7 @@ export default function Technician() {
   const [mode, setMode] = useState<"call" | "form" | null>(null);
   const [started, setStarted] = useState<Report | null>(null); // what the call already collected, if they switch to the form
   const reporting = mode !== null;
+  const [calm, setCalm] = useState(false);
   const [ringing, setRinging] = useState<FollowUp | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const today = data?.snapshotDate ?? "";
@@ -23,12 +24,17 @@ export default function Technician() {
   const visit = mine.find((v) => v.id === open);
 
   useEffect(() => {
-    if (!tech || !today || reporting || ringing) return;
+    if (!tech || !today || reporting || ringing || calm) return;
     let live = true;
     call<{ followUps: FollowUp[] }>(`/api/follow-ups?now=${today}T${time}&technician=${tech}`)
       .then((r) => live && r.followUps[0] && setRinging(r.followUps[0]), (e) => live && setNotice(e.message));
     return () => { live = false; };
-  }, [tech, today, time, reporting, ringing, data]);
+  }, [tech, today, time, reporting, ringing, calm, data]);
+  useEffect(() => { // after a report, leave twenty seconds to read the confirmation before the next call
+    if (!calm) return;
+    const t = setTimeout(() => setCalm(false), 20000);
+    return () => clearTimeout(t);
+  }, [calm]);
 
   useEffect(() => (ringing ? ring() : undefined), [ringing]);
   const [brief, setBrief] = useState<string[] | null>(null);
@@ -54,7 +60,7 @@ export default function Technician() {
   const start = (id: string) => { unlockVoice(); setStarted(null); setOpen(id); setMode("call"); setRinging(null); setNotice(null); };
   function finished({ report }: { report: Report; drafts: Draft[] }) {
     const paused = report.outcome === "not_finished";
-    setMode(null); setOpen(null); reload();
+    setMode(null); setOpen(null); setCalm(true); reload();
     setNotice(paused ? "C'est noté, l'intervention continue." : "Compte rendu envoyé au bureau. Bonne route !");
     if (paused) call("/api/follow-ups", { visitId: report.visitId, until: `${today}T${time < "23:00" ? String(Number(time.slice(0, 2)) + 1).padStart(2, "0") + time.slice(2) : "23:59"}` }).catch((e) => setNotice(e.message));
   }
@@ -71,7 +77,7 @@ export default function Technician() {
     {!visit && <>
       <h1>Mon travail</h1>
       <label className="field"><span>Technicien</span><select value={tech} onChange={(e) => { setTech(e.target.value); setNotice(null); }}><option value="">Choisir un nom</option>{techs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-      {tech && <label className="field"><span>Heure simulée pour la démonstration</span><input type="time" value={time} onChange={(e) => e.target.value && setTime(e.target.value)} /><span className="small mute">{today && day(today)}. À la fin d'un créneau sans compte rendu, l'écran sonne.</span></label>}
+      {tech && <label className="field"><span>Heure simulée pour la démonstration</span><input type="time" value={time} onChange={(e) => { if (e.target.value) { setTime(e.target.value); setCalm(false); } }} /><span className="small mute">{today && day(today)}. À la fin d'un créneau sans compte rendu, l'écran sonne.</span></label>}
       {notice && <div className="card teal" role="status">{notice}</div>}
       {mine.map((v) => <button className="card item" key={v.id} onClick={() => { setOpen(v.id); setMode(null); setNotice(null); }}>
         <div className="row between"><b>{v.slot.replace("-", " à ")}</b><span className={`tag ${v.status === "completed" || v.status === "report_submitted" ? "green" : ""}`}>{STATUS[v.status]}</span></div>

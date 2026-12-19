@@ -10,7 +10,7 @@ async function main() {
   const ref = Object.keys(PARTS).find((r) => /ventilateur/i.test(PARTS[r][0]))!;
   const pick = (branch: string) => all.find((v) => v.branch === branch && v.type === "depannage")!;
   const cases: [string, string, string[], string, number, string][] = [
-    ["Paris, no reference", "Paris", ["Oui c'est réparé, j'ai changé le ventilateur, une heure dix", "Non, je ne l'ai pas", "Non rien d'autre", "Oui"], "repaired", 0, "orange"],
+    ["Paris, no reference", "Paris", ["Oui c'est réparé, j'ai changé le ventilateur, une heure dix", "Non, je ne l'ai pas", "Non rien d'autre", "Oui"], "repaired", 0, "red"],
     ["Lyon, exact reference", "Lyon", [`Oui c'est réparé, j'ai remplacé le ventilateur ${ref}, un seul, une heure dix`, "Non rien d'autre", "Oui", "Oui"], "repaired", 1, "green"],
     ["Lyon, client absent", "Lyon", ["Le client était absent, je suis reparti", "Non rien d'autre", "Oui", "Oui"], "client_absent", 0, "green"],
     ["Paris, no part", "Paris", ["C'est réparé, j'ai nettoyé le condenseur, quarante minutes", "Non aucune pièce", "Non rien d'autre", "Oui"], "repaired", 0, "green"],

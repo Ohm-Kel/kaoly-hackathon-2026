@@ -3,6 +3,7 @@ import { fail, handle } from "@/lib/api";
 import { get, list, put } from "@/lib/db/store";
 import { getVisit, setStatus } from "@/lib/db/visits";
 import { buildDrafts } from "@/lib/pricing/drafts";
+import { CHECKED, UNSURE } from "@/lib/ui/labels";
 import type { Report, VisitStatus } from "@/lib/types";
 export const dynamic = "force-dynamic";
 export const GET = () => handle(async () => Response.json({ reports: await list("reports") }));
@@ -16,11 +17,16 @@ const Body = z.object({
   observations: z.string().max(4000).nullable(),
   summary: z.string().max(4000).nullable(),
   transcript: z.array(z.object({ role: z.enum(["assistant", "technician"]), text: z.string().max(4000) })).max(60).default([]),
+  partsChecked: z.literal(true).optional(), // the office confirms by hand the parts the voice report left open
 });
 const NEXT: Partial<Record<Report["outcome"], VisitStatus>> = { not_finished: "in_progress", part_needed: "awaiting_part" };
 
 export const POST = (req: Request) => handle(async () => {
-  const body = Body.parse(await req.json());
+  const { partsChecked, ...body } = Body.parse(await req.json());
+  if (partsChecked) {
+    body.parts = body.parts.map((p) => ({ ...p, certain: true }));
+    if (body.summary?.startsWith(UNSURE)) body.summary = CHECKED + body.summary.slice(UNSURE.length);
+  }
   const visit = await getVisit(body.visitId);
   if (!visit) return fail("Intervention introuvable", 404);
   const ids = [`FAC-${visit.id}`, `DEV-${visit.id}`];
