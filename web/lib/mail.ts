@@ -1,5 +1,7 @@
 /** The "something to approve" email. Server-side only. The only address ever written to is DEMO_EMAIL. */
-import { get, list, put } from "./db/store";
+import type { Doc } from "./db/documents";
+import { list, put } from "./db/store";
+import { clientToken } from "./session";
 import type { Draft, MailNotice, Visit } from "./types";
 import { euros, OUTCOME } from "./ui/labels";
 import type { Report } from "./types";
@@ -7,7 +9,7 @@ import type { Report } from "./types";
 const env = (name: string) => process.env[name]?.trim() || null;
 const html = (s: string) => s.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const LEVEL = { green: "Prêt à valider", orange: "À regarder", red: "À corriger" };
-const HOUR = 3_600_000, PER_HOUR = 20; // this site is public: never let visitors flood the mailbox
+const HOUR = 3_600_000, PER_HOUR = 30; // this site is public: never let visitors flood the mailbox
 
 export function approvalMail(visit: Visit, report: Report, drafts: Draft[], base: string) {
   const total = (d: Draft) => d.totalHT === null ? "prix à saisir" : `${euros(d.totalHT)} HT${d.kind === "quote" ? " (proposé)" : ""}`;
@@ -26,24 +28,51 @@ ${points.length ? `<p style="margin:16px 0 4px"><b>À vérifier</b></p><ul style
   return { subject, text, html: body };
 }
 
-/** Tells the office that a report is ready. A mail problem never blocks the report itself. */
-export async function mailOffice(visit: Visit, report: Report, drafts: Draft[]): Promise<void> {
+type Letter = { subject: string; text: string; html: string };
+export const siteUrl = () => `https://${env("VERCEL_PROJECT_PRODUCTION_URL") || "premier-passage.vercel.app"}`;
+export const mailReady = () => !!(env("BREVO_API_KEY") && env("MAIL_FROM") && env("DEMO_EMAIL"));
+/** Sends one letter to the demonstration mailbox. `id` names the notice, so that the same one is not repeated within `quiet` ms. Never throws. */
+async function send(id: string, visitId: string, letter: Letter, quiet: number): Promise<boolean> {
   const key = env("BREVO_API_KEY"), from = env("MAIL_FROM"), to = env("DEMO_EMAIL");
-  if (!key || !from || !to || !drafts.length) return;
+  if (!key || !from || !to) return false;
   try {
-    const id = `MAIL-${visit.id}`, now = Date.now();
+    const now = Date.now();
     const sent = (await list("follow_ups")).filter((m): m is MailNotice => "kind" in m && m.kind === "mail");
-    const before = await get("follow_ups", id);
-    if (before && "kind" in before && before.kind === "mail" && now - Date.parse(before.sentAt) < 30_000) return;
-    if (sent.filter((m) => now - Date.parse(m.sentAt) < HOUR).length >= PER_HOUR) return console.error("Mail not sent: hourly limit");
-    const host = env("VERCEL_PROJECT_PRODUCTION_URL") || "premier-passage.vercel.app";
-    const mail = approvalMail(visit, report, drafts, `https://${host}`);
+    if (sent.some((m) => m.id === id && now - Date.parse(m.sentAt) < quiet)) return false;
+    if (sent.filter((m) => now - Date.parse(m.sentAt) < HOUR).length >= PER_HOUR) { console.error("Mail not sent: hourly limit"); return false; }
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000),
       headers: { "api-key": key, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ sender: { name: "Brévane IA", email: from }, to: [{ email: to }], subject: mail.subject, textContent: mail.text, htmlContent: mail.html }),
+      body: JSON.stringify({ sender: { name: "Brévane IA", email: from }, to: [{ email: to }], subject: letter.subject, textContent: letter.text, htmlContent: letter.html }),
     });
-    if (!res.ok) return console.error("Mail refused", res.status, ((await res.json().catch(() => ({}))) as { code?: string }).code);
-    await put("follow_ups", { id, visitId: visit.id, kind: "mail", sentAt: new Date(now).toISOString() });
-  } catch (e) { console.error("Mail failed", (e as Error).message); }
+    if (!res.ok) { console.error("Mail refused", res.status, ((await res.json().catch(() => ({}))) as { code?: string }).code); return false; }
+    await put("follow_ups", { id, visitId, kind: "mail", sentAt: new Date(now).toISOString() });
+    return true;
+  } catch (e) { console.error("Mail failed", (e as Error).message); return false; }
 }
+/** A plain letter: who it is for, a few lines, one button. */
+function letter(subject: string, forWhom: string, title: string, lines: string[], button: [label: string, link: string]): Letter {
+  const note = `Démonstration, entreprise fictive. Ce message est destiné à : ${forWhom}. Il arrive dans la boîte de l'équipe.`;
+  return { subject, text: [title, "", ...lines, "", `${button[0]} : ${button[1]}`, "", note].join("\n"),
+    html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#232522;max-width:520px"><h1 style="font-size:20px;margin:0 0 16px">${html(title)}</h1>${lines.map((l) => `<p style="margin:0 0 8px">${html(l)}</p>`).join("")}<p style="margin:24px 0"><a href="${html(button[1])}" style="background:#2d2f2b;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none">${html(button[0])}</a></p><p style="font-size:13px;color:#666">${html(note)}</p></div>` };
+}
+
+/** Tells the office that a report is ready. A mail problem never blocks the report itself. */
+export async function mailOffice(visit: Visit, report: Report, drafts: Draft[]): Promise<void> {
+  if (drafts.length) await send(`MAIL-${visit.id}`, visit.id, approvalMail(visit, report, drafts, siteUrl()), 30_000);
+}
+const name = (d: Draft) => (d.kind === "invoice" ? "Facture" : "Devis");
+/** Documents nobody has decided on. The president gets the ones that wait for a signature or have waited too long. */
+export function remindPeople(who: "bureau" | "direction", docs: Doc[], quiet: number) {
+  const n = docs.length, total = docs.reduce((s, d) => s + (d.draft.totalHT ?? 0), 0), many = n > 1 ? "s" : "";
+  const lines = [...docs].sort((a, b) => (b.draft.totalHT ?? 0) - (a.draft.totalHT ?? 0)).slice(0, 5).map(({ draft: d, visit }) => `${name(d)} ${d.totalHT === null ? "à chiffrer" : `${euros(d.totalHT)} HT`}, ${visit?.customer.name ?? d.visitId}`);
+  const title = who === "direction" ? `${n} document${many} attend${n > 1 ? "ent" : ""} votre décision` : `${n} document${many} à valider au bureau`;
+  return send(`MAIL-RAPPEL-${who}`, "", letter(`Rappel : ${title}`, who === "direction" ? "la présidente" : "le bureau", `${title}, ${euros(total)} HT au total`, [...lines, ...(n > 5 ? [`Et ${n - 5} autre${n > 6 ? "s" : ""}.`] : [])], ["Ouvrir les documents", `${siteUrl()}/bureau`]), quiet);
+}
+/** After the last unanswered call, a person takes over. */
+export const mailNoReport = (visit: Visit, calls: number) => send(`MAIL-SANS-CR-${visit.id}`, visit.id, letter(`Compte rendu manquant : ${visit.customer.name}`, "le bureau", `${visit.technician.name} n'a pas donné son compte rendu`,
+  [`Visite ${visit.id}, ${visit.customer.name}, créneau ${visit.slot.replace("-", " à ")}.`, `L'assistant a appelé ${calls} fois, sans compte rendu.`, "Cette visite ne peut pas encore être facturée : appelez le technicien."], ["Ouvrir les documents", `${siteUrl()}/bureau`]), HOUR);
+/** The approved document, as the customer receives it. */
+export const mailClient = (draft: Draft, customer: string) => send(`MAIL-CLIENT-${draft.id}`, draft.visitId, letter(`Brévane Froid & Cuisine : votre ${name(draft).toLowerCase()} de ${euros(draft.totalHT ?? 0)} HT`, `le client ${customer}`, `Bonjour, voici votre ${name(draft).toLowerCase()}`,
+  [...draft.lines.filter((l) => l.amount > 0).map((l) => `${l.label} : ${euros(l.amount)} HT`), `Total : ${euros(draft.totalHT ?? 0)} HT`, ...(draft.kind === "quote" ? ["Vous pouvez l'accepter ou le refuser en un clic."] : [])],
+  [draft.kind === "quote" ? "Voir et répondre au devis" : "Voir la facture", `${siteUrl()}/client/${clientToken(draft.id)}`]), 60_000);

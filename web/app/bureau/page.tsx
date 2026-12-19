@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, Check, ChevronRight, ClipboardCheck, FileText, Inbox, Info, ListChecks, PencilLine, Wrench, X } from "lucide-react";
+import { ArrowLeft, BellRing, Check, ChevronRight, ClipboardCheck, FileText, Inbox, Info, ListChecks, PencilLine, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Draft, Report, Visit } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
@@ -9,7 +9,8 @@ import { Sphere } from "@/lib/ui/Sphere";
 import { useSession } from "@/lib/ui/session";
 import { ReportSummary } from "@/lib/ui/ReportSummary";
 import { ReportForm } from "@/lib/ui/ReportForm";
-type Doc = { draft: Draft; visit: Visit | null; report: Report | null };
+type Doc = { draft: Draft; visit: Visit | null; report: Report | null; clientLink: string | null };
+const ANSWER = { accepted: "Accepté par le client", declined: "Refusé par le client" };
 const LEVEL = { green: "Prêt à valider", orange: "À regarder", red: "À corriger" };
 const CHECK = { green: "Bon", orange: "À regarder", red: "À corriger" };
 const STATE = { pending: "À valider", approved: "Validé", rejected: "Refusé" };
@@ -17,11 +18,11 @@ const STATE = { pending: "À valider", approved: "Validé", rejected: "Refusé" 
 const KIND = { invoice: "Facture", quote: "Devis" };
 const when = (d: string) => new Date(d).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const State = ({ draft }: { draft: Draft }) => draft.status === "pending" ? <Badge tone={LEVEL_TONE[draft.level]} icon={LEVEL_ICON[draft.level]}>{draft.totalHT === null ? "Prix à saisir" : LEVEL[draft.level]}</Badge>
-  : <Badge tone={draft.status === "approved" ? "good" : "neutral"} icon={draft.status === "approved" ? Check : X}>{STATE[draft.status]}</Badge>;
+  : <Badge tone={draft.status === "approved" ? "good" : "neutral"} icon={draft.status === "approved" ? Check : X}>{draft.clientAnswer ? ANSWER[draft.clientAnswer] : STATE[draft.status]}</Badge>;
 
 export default function Office() {
   const catalogue = useApi<{ parts: { ref: string; label: string }[] }>("/api/catalogue").data?.parts ?? [];
-  const { data, error, reload } = useApi<{ documents: Doc[] }>("/api/documents", 4000);
+  const { data, error, reload } = useApi<{ mail: boolean; documents: Doc[] }>("/api/documents", 4000);
   const [id, setId] = useState<string | null>(null);
   useEffect(() => { const asked = new URLSearchParams(location.search).get("document"); if (asked) setId(asked); }, []); // link in the email
   const [fix, setFix] = useState(false);
@@ -43,6 +44,14 @@ export default function Office() {
     } catch (e) { setProblem((e as Error).message); } finally { setBusy(false); }
   }
   const asked = price || (doc?.draft.kind === "quote" && doc.draft.totalHT !== null ? doc.draft.totalHT.toLocaleString("fr-FR", { useGrouping: false, maximumFractionDigits: 2 }) : ""); // the proposed price, until someone changes it
+  const [told, setTold] = useState<string | null>(null);
+  async function remind() {
+    setBusy(true); setProblem(null); setTold(null);
+    try {
+      const { sent } = await call<{ sent: Record<"bureau" | "direction", number> }>("/api/documents/rappel", {});
+      setTold(`Rappel envoyé ${[sent.bureau && `au bureau (${sent.bureau})`, sent.direction && `à la présidente (${sent.direction})`].filter(Boolean).join(" et ")}.`);
+    } catch (e) { setTold((e as Error).message); } finally { setBusy(false); }
+  }
   const draft = doc?.draft, report = doc?.report, visit = doc?.visit;
   const waiting = docs.filter((d) => d.draft.status === "pending"), closed = docs.filter((d) => d.draft.status !== "pending");
   const blocked = draft?.kind === "invoice" && draft.level === "red";
@@ -60,11 +69,11 @@ export default function Office() {
     {!data && !error && <Loading label="Chargement des documents" />}
     {data && !docs.length && <Empty icon={Inbox} title="Aucun document pour l'instant">Ils arrivent ici dès qu'un technicien envoie son compte rendu.</Empty>}
     {doc && draft && <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[21rem_minmax(0,1fr)] xl:grid-cols-[29rem_minmax(0,1fr)]">
-      <div tabIndex={-1} className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-7 lg:glass lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:rounded-3xl lg:p-5", id && "max-lg:hidden")}>{queue("Documents à valider", waiting)}{queue("Déjà traités", closed)}</div>
+      <div tabIndex={-1} className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-7 lg:glass lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:rounded-3xl lg:p-5", id && "max-lg:hidden")}>{queue("Documents à valider", waiting)}{data?.mail && waiting.length > 0 && <div className="grid justify-items-start gap-2 px-1"><Button disabled={busy} onClick={remind}><BellRing className="size-4" aria-hidden />Envoyer un rappel maintenant</Button><p role="status" className="text-sm text-mute">{told ?? "Sans décision, un rappel part aussi chaque matin ouvré."}</p></div>}{queue("Déjà traités", closed)}</div>
       <article key={draft.id} className={cn("min-w-0", !id && "hidden lg:block")} aria-labelledby="doc-title">
         <Button variant="ghost" className="mb-3 -ml-2 lg:hidden" onClick={() => { setId(null); setFix(false); setProblem(null); }}><ArrowLeft className="size-4" aria-hidden />Retour aux documents</Button>
         <div className="glass relative rounded-3xl"><Sphere name="documents" eager className="absolute! -top-16 right-5 w-28 sm:right-10 sm:w-40 xl:-top-20 xl:right-12 xl:w-56" />
-        <header className="grid gap-3 p-5 pr-28 sm:p-8 sm:pr-56 sm:pb-6 xl:pr-80"><h2 id="doc-title" className="text-[1.75rem] leading-tight font-semibold tracking-[-0.035em] sm:text-4xl">{draft.kind === "invoice" ? "Brouillon de facture" : "Brouillon de devis"}</h2>
+        <header className="grid gap-3 p-5 pr-28 sm:p-8 sm:pr-56 sm:pb-6 xl:pr-80"><h2 id="doc-title" className="text-[1.75rem] leading-tight font-semibold tracking-[-0.035em] sm:text-4xl">{draft.status === "approved" ? KIND[draft.kind] : draft.kind === "invoice" ? "Brouillon de facture" : "Brouillon de devis"}</h2>
           <State draft={draft} />
           <p className="text-5xl leading-none font-semibold tracking-[-0.045em] whitespace-nowrap tabular-nums sm:text-6xl xl:text-7xl">{draft.totalHT === null ? "Prix à saisir" : <>{euros(draft.totalHT).replace(/\u202f/g, "\u00a0")} <span className="text-2xl font-normal tracking-normal sm:text-3xl">HT</span></>}</p>
           <p className="text-mute">{visit?.customer.name} · {draft.visitId} · reçu le {when(draft.createdAt)}</p></header>
@@ -79,8 +88,8 @@ export default function Office() {
                 {report.transcript.length > 0 && <Disclosure label="Paroles du technicien"><ul className="grid gap-1.5 text-sm">{report.transcript.filter((m) => m.role === "technician").map((m, i) => <li key={i} className="wrap-anywhere">« {m.text} »</li>)}</ul></Disclosure>}</Section>}
               {visit && <Section title="Visite" icon={Wrench}><Facts items={[["Intervention", `${TYPE[visit.type]} du ${day(visit.date)}`], ["Technicien", visit.technician.name && `${visit.technician.name}, ${visit.branch}`], ["Appareil", visit.equipment && `${visit.equipment.type}, ${visit.equipment.brand}`], ["Contrat", visit.contract?.plan ?? "Aucun"], ["Agence", !visit.technician.name && visit.branch], ["Numéro", draft.visitId]]} /></Section>}
             </div>
-            <Section title="Aperçu du document" icon={FileText} aside={<Badge>Brouillon, non envoyé</Badge>}>
-              <div className="rounded-sm border border-line bg-card shadow-lift"><div className="flex flex-wrap justify-between gap-3 border-b border-line p-5 text-sm"><div><p className="font-semibold">Brévane Froid &amp; Cuisine</p><p className="text-mute">{KIND[draft.kind]}, brouillon {draft.id}</p></div>
+            <Section title="Aperçu du document" icon={FileText} aside={draft.status !== "approved" && <Badge>Brouillon, non envoyé</Badge>}>
+              <div className="rounded-sm border border-line bg-card shadow-lift"><div className="flex flex-wrap justify-between gap-3 border-b border-line p-5 text-sm"><div><p className="font-semibold">Brévane Froid &amp; Cuisine</p><p className="text-mute">{KIND[draft.kind]}{draft.status !== "approved" && ", brouillon"} {draft.id}</p></div>
                 <div className="min-w-0 sm:text-right"><p className="font-medium">{visit?.customer.name}</p><p className="text-mute">{visit?.customer.address}</p></div></div>
                 <table className="w-full text-left text-sm"><thead className="text-xs text-mute"><tr><th className="px-4 py-2.5 font-medium">Ligne</th><th className="px-4 py-2.5 text-right font-medium">Montant HT</th></tr></thead>
                   <tbody>{draft.lines.map((l, i) => <tr key={i} className="border-t border-line align-top"><td className="px-4 py-3 wrap-anywhere">{l.label}<span className="block text-xs text-mute">{l.detail}</span></td><td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{draft.totalHT === null ? "à saisir" : euros(l.amount)}</td></tr>)}</tbody>
@@ -96,7 +105,7 @@ export default function Office() {
               <div className="flex flex-wrap items-center gap-2.5"><p className="mr-auto flex items-center gap-2 text-accent-ink max-xl:basis-full"><Info className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />Validation humaine requise.</p><Button variant="primary" className="min-h-12 px-8! max-sm:basis-full" disabled={busy || (draft.kind === "invoice" ? blocked : !asked.trim())} onClick={() => decide("approved")}><Check className="size-4" aria-hidden />Valider</Button>
                 {report && <Button className="min-h-12 max-sm:flex-1" disabled={busy} onClick={() => setFix(true)}><PencilLine className="size-4" aria-hidden />{blocked ? "Corriger pour pouvoir valider" : "Corriger le compte rendu"}</Button>}
                 <Button variant="danger" className="min-h-12 max-sm:flex-1" disabled={busy} onClick={() => decide("rejected")}>Refuser</Button></div></>
-            : <Notice role="status" tone={draft.status === "approved" ? "good" : "warn"} title={`${STATE[draft.status]}${draft.decidedAt ? ` le ${new Date(draft.decidedAt).toLocaleString("fr-FR")}` : ""}${draft.decidedBy === "ceo" ? ", par la présidente" : draft.decidedBy === "office" ? ", par le bureau" : draft.decidedBy ? `. ${draft.decidedBy}` : ""}`}>{draft.status === "approved" && "Rien n'a été envoyé au client depuis cet écran."}</Notice>}
+            : <Notice role="status" tone={draft.status === "approved" ? "good" : "warn"} title={`${STATE[draft.status]}${draft.decidedAt ? ` le ${new Date(draft.decidedAt).toLocaleString("fr-FR")}` : ""}${draft.decidedBy === "ceo" ? ", par la présidente" : draft.decidedBy === "office" ? ", par le bureau" : draft.decidedBy ? `. ${draft.decidedBy}` : ""}`}>{draft.status === "approved" && <><p>{data?.mail ? "La copie du client part dans la boîte de démonstration de l'équipe." : "Le courriel n'est pas configuré : rien n'a été envoyé."}{draft.clientAnswer && ` ${ANSWER[draft.clientAnswer]} le ${when(draft.clientAnswerAt!)}.`}</p>{doc.clientLink && <a className="mt-1 inline-block font-medium underline underline-offset-2" href={doc.clientLink} target="_blank" rel="noreferrer">Voir ce que reçoit le client</a>}</>}</Notice>}
           </footer></>}</div></article></div>}
   </Page>;
 }

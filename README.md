@@ -41,7 +41,7 @@ The app is in French because its users are. Use Chrome for the voice call; every
 1. **A trip that looks useless (Régulation).** Open [Pizzeria Fratelli](https://premier-passage.vercel.app/regulation?visite=PLAN-2026-0008). A technician is booked for 1 December to replace a compressor. The history shows that it was replaced on 26 November and already invoiced.
 2. **A part that is already there (Régulation).** Open [La Rital Centre 81](https://premier-passage.vercel.app/regulation?visite=PLAN-2026-0037). The visit is waiting for a delivery, but the Gennevilliers warehouse lists 5 of that part.
 3. **The AI calls (Technicien).** Open [Technicien](https://premier-passage.vercel.app/technicien), enter as **Dylan Deschamps** (Lyon) and set the simulated time to **15:35**. The screen rings because the report is missing. Press **Répondre**, then say or type: *"Oui c'est réparé, j'ai changé la pompe de vidange Inoxa 100, une heure dix."* Answer its questions and confirm the summary.
-4. **A person approves (Bureau).** Open [Documents](https://premier-passage.vercel.app/bureau). The invoice draft is there, with every line and check. If the part was not identified with certainty, approval stays blocked until someone in the office confirms it.
+4. **A person approves (Bureau).** Open [Documents](https://premier-passage.vercel.app/bureau). The invoice draft is there, with every line and check. If the part was not identified with certainty, approval stays blocked until someone in the office confirms it. After approval, press **Voir ce que reçoit le client** to see the customer's page. On a quote, the customer can accept or decline there.
 5. **The CEO's week (Direction).** Open [Lundi](https://premier-passage.vercel.app/lundi) and press **Préparer les 38 factures**. 38 forgotten repairs become 38 invoice drafts for the office to check.
 6. **Plug in another system (Bureau).** Open [Connexions](https://premier-passage.vercel.app/connexions). Download the example schedule and drop it in: the AI recognises the columns, you confirm, and 8 of its 20 visits are flagged. Then create an API key and press **Envoyer**.
 
@@ -51,6 +51,8 @@ To start again, press **Recommencer la démonstration** on the home page. Everyo
 
 - **Invoices** are written from the technician's report, using Brévane's rate card and contract rules.
 - **Replacement quotes** are written when the technician says a machine must be replaced. Brévane has no price list for new machines, so the proposed price is the middle of its own past quotes for that type of machine, shown with the usual range. The office adjusts it. Above €20,000, the CEO signs.
+- **The customer** gets the document from the office, never from the technician, and only after approval: an email with a private link, where a quote can be accepted or declined in one click. In this demo, that email goes to our own inbox.
+- **Nobody is forgotten.** If the technician does not answer the automatic phone call, the AI calls again, three times by default, then emails the office. If a document is not approved, the office gets a reminder after 24 hours and the CEO after 48, every working morning until someone decides. The company sets these delays in Connexions.
 - **The API** lets Brévane keep its tools. Another system can ask whether a visit is still needed, send a report and get the priced draft back, and collect approved documents for accounting. On the 95 planned return visits, the API gives the same answer as our planning check every time.
 
 ```bash
@@ -169,8 +171,8 @@ The full record, including the figures we withdrew, is in [notes/ai-workflow-log
 - The app uses the company's export of 1 December 2026, with a simulated clock. Stock is a file, not a physical count.
 - Half of the return visits looking already done is unusually high, and may come from how the fictional data was generated. The app therefore asks for a phone call and cancels nothing by itself.
 - The demo accounts have no password, so that judges can try every role. A real company would use its own sign-in. Sellsy, Sage and EBP are read from their exports, not live.
-- Approval does not send anything to a customer. The warranty claims, payment reminders that we studied are not built.
-- Emails go only to the team's own inbox. The code can also ring a real phone through Twilio, limited to the team's number and protected by a code; this is off while we replace our Twilio number. The call on screen works for everyone.
+- The invoice page is a copy, not a legal invoice: the official number and VAT stay in Brévane's accounting software. The warranty claims and payment reminders that we studied are not built.
+- Every email goes to the team's own inbox, and the real phone call only to the team's own number, behind a code, because this site is public. The phone call has rung and spoken on a real phone; we have not yet completed a whole report that way. Automatic calls, including repeats, need the technician's page to be open, because the demo clock is simulated. The call on screen works for everyone.
 
 ## Technical notes
 

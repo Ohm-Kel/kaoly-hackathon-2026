@@ -4,9 +4,11 @@ import { useState } from "react";
 import { call, useApi } from "@/lib/ui/api";
 import { ImportPlanning } from "@/lib/ui/ImportPlanning";
 import { Badge, Button, Disclosure, Failure, Field, inputClass, Loading, Notice, Page } from "@/lib/ui/kit";
+import { RulesForm } from "@/lib/ui/RulesForm";
+import type { Rules } from "@/lib/types";
 import { Sphere } from "@/lib/ui/Sphere";
 interface Key { id: string; name: string; hint: string; createdAt: string }
-interface Data { snapshotDate: string; sources: { branch: string; tool: string; what: string; rows: number }[]; keys: Key[]; services: Record<"voice" | "phone" | "mail", boolean> }
+interface Data { snapshotDate: string; sources: { branch: string; tool: string; what: string; rows: number }[]; keys: Key[]; rules: Rules; services: Record<"voice" | "phone" | "mail", boolean> }
 const SERVICE = { voice: "Assistant vocal", phone: "Appel au téléphone", mail: "Courriel au bureau" };
 const ROUTES: [string, string, string][] = [
   ["GET", "/api/v1/visits", "Les visites prévues, avec notre avis sur chacune"],
@@ -46,6 +48,7 @@ export default function Connections() {
         <div className="sm:pr-36"><h2 id="src" className={heading}>Déjà branché</h2><p className="mt-1 text-mute">Exports du {new Date(`${data.snapshotDate}T12:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }).replace(/^1 /, "1er ")}. La lecture en direct de ces outils demande l'accord de leurs éditeurs : elle n'est pas encore faite.</p></div>
         <ul className="grid gap-x-8 border-t border-line sm:grid-cols-2 xl:grid-cols-3">{data.sources.map((s) => <li key={s.branch + s.tool + s.what} className="flex items-baseline justify-between gap-3 border-b border-line py-3"><span><b className="font-semibold">{s.tool}</b> <span className="text-mute">{s.branch}, {s.what.toLowerCase()}</span></span><span className="font-semibold tabular-nums">{s.rows.toLocaleString("fr-FR")}</span></li>)}</ul>
         <ul className="flex flex-wrap gap-2.5">{(Object.keys(SERVICE) as (keyof typeof SERVICE)[]).map((k) => <li key={k}><Badge tone={data.services[k] ? "good" : "neutral"} icon={data.services[k] ? Check : X}>{SERVICE[k]} : {data.services[k] ? "configuré" : "non configuré"}</Badge></li>)}</ul></section>
+      <section aria-labelledby="rules" className={panel}><div><h2 id="rules" className={heading}>Qui est prévenu, et quand</h2><p className="mt-1 text-mute">Le technicien est appelé, le bureau et la présidente reçoivent un courriel, le client reçoit le document validé. Dans cette démonstration, tous ces messages vont à l'équipe, jamais aux contacts du fichier.</p></div><RulesForm rules={data.rules} /></section>
       <section aria-labelledby="file" className={panel}><div><h2 id="file" className={heading}>Déposer un fichier</h2><p className="mt-1 text-mute">L'assistant reconnaît les colonnes, vous confirmez, et chaque visite est comparée à l'historique de Brévane.</p></div><ImportPlanning /></section>
       <section aria-labelledby="api" className={panel}><div><h2 id="api" className={heading}>Brancher un logiciel</h2><p className="mt-1 text-mute">Une clé par logiciel. Il pose ses questions à Premier Passage et récupère les documents validés, sans ressaisie.</p></div>
         <div className="grid min-w-0 gap-8 lg:grid-cols-2 lg:gap-12">

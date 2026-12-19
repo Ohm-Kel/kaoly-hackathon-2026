@@ -1,14 +1,14 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ApiKey, Approval, Draft, MailNotice, PhoneCall, Report, VisitStatus } from "../types";
+import type { ApiKey, Approval, Draft, MailNotice, PhoneCall, Report, RulesRow, VisitStatus } from "../types";
 
 export interface Tables {
   visit_states: { id: string; visitId: string; status: VisitStatus };
   reports: Report;
   drafts: Draft;
   approvals: Approval;
-  follow_ups: { id: string; visitId: string; snoozedUntil: string } | PhoneCall | MailNotice | ApiKey; // a postponed reminder, a phone call, an email or an API key
+  follow_ups: { id: string; visitId: string; snoozedUntil: string; missed?: boolean } | PhoneCall | MailNotice | ApiKey | RulesRow; // a postponed reminder, a phone call, an email or an API key
 }
 type Name = keyof Tables;
 export class StoreError extends Error {}
@@ -80,6 +80,21 @@ export async function replaceDraft(before: Draft | null, next: Draft): Promise<b
   const { data, error } = before
     ? await client.from("drafts").update({ data: next, updated_at }).eq("id", before.id).eq("data->>status", before.status).eq("data->>createdAt", before.createdAt).select("id")
     : await client.from("drafts").upsert({ id: next.id, visit_id: next.visitId, data: next, updated_at }, { onConflict: "id", ignoreDuplicates: true }).select("id");
+  if (error) throw new StoreError(`Enregistrement impossible : ${error.message}`);
+  return data.length === 1;
+}
+
+/** Records the customer's reply, once, and only on an approved quote. */
+export async function answerQuote(before: Draft, after: Draft): Promise<boolean> {
+  if (!client) {
+    const db = local(), now = db.drafts?.[before.id];
+    if (now?.status !== "approved" || now.clientAnswer) return false;
+    db.drafts![before.id] = after;
+    writeFileSync(FILE, JSON.stringify(db, null, 1));
+    return true;
+  }
+  const { data, error } = await client.from("drafts").update({ data: after, updated_at: new Date().toISOString() })
+    .eq("id", before.id).eq("data->>status", "approved").is("data->>clientAnswer", null).select("id");
   if (error) throw new StoreError(`Enregistrement impossible : ${error.message}`);
   return data.length === 1;
 }

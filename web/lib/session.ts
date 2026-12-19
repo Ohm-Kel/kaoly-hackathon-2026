@@ -5,10 +5,10 @@ export const COOKIE = "pp-session";
 export const LASTS = 12 * 3600; // seconds
 
 export class AccessError extends Error { constructor(public status: 401 | 403, message: string) { super(message); } }
-function sign(text: string) {
+function sign(text: string, use = "session") {
   const secret = process.env.SESSION_SECRET?.trim() || process.env.SUPABASE_SECRET_KEY?.trim() || (process.env.VERCEL ? "" : "development only");
   if (!secret) throw new Error("No session secret");
-  return createHmac("sha256", secret).update(`session:${text}`).digest("base64url");
+  return createHmac("sha256", secret).update(`${use}:${text}`).digest("base64url");
 }
 export function seal(session: Session): string {
   const body = Buffer.from(JSON.stringify({ ...session, until: Date.now() + LASTS * 1000 })).toString("base64url");
@@ -23,6 +23,14 @@ export function unseal(value: string | undefined): Session | null {
     const { until, ...session } = JSON.parse(Buffer.from(body, "base64url").toString()) as Session & { until: number };
     return until > Date.now() && Object.hasOwn(ROLES, session.role) ? session : null;
   } catch { return null; }
+}
+/** The address a customer receives: it opens one document and nothing else. */
+export const clientToken = (id: string) => `${Buffer.from(id).toString("base64url")}.${sign(id, "client")}`;
+export function readClientToken(token: string): string | null {
+  const [body, mark] = token.split(".");
+  if (!body || !mark) return null;
+  const id = Buffer.from(body, "base64url").toString(), a = Buffer.from(mark), b = Buffer.from(sign(id, "client"));
+  return a.length === b.length && timingSafeEqual(a, b) ? id : null;
 }
 export const sessionOf = (req: Request) => unseal(req.headers.get("cookie")?.split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1));
 
