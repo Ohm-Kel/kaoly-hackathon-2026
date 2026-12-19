@@ -1,6 +1,6 @@
 "use client";
 import { ArrowLeft, Check, ChevronRight, ClipboardCheck, FileCheck2, FileText, Inbox, ListChecks, PencilLine, Wrench, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Draft, Report, Visit } from "@/lib/types";
 import { call, useApi } from "@/lib/ui/api";
 import { Badge, Button, cardClass, cn, Disclosure, Empty, Facts, Failure, Field, inputClass, LEVEL_ICON, LEVEL_TONE, Loading, Notice, Page, Section } from "@/lib/ui/kit";
@@ -21,6 +21,7 @@ export default function Office() {
   const catalogue = useApi<{ parts: { ref: string; label: string }[] }>("/api/catalogue").data?.parts ?? [];
   const { data, error, reload } = useApi<{ documents: Doc[] }>("/api/documents", 4000);
   const [id, setId] = useState<string | null>(null);
+  useEffect(() => { const asked = new URLSearchParams(location.search).get("document"); if (asked) setId(asked); }, []); // link in the email
   const [fix, setFix] = useState(false);
   const [price, setPrice] = useState("");
   const [ceo, setCeo] = useState(false);

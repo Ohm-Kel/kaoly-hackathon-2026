@@ -18,7 +18,7 @@ export const POST = (req: Request) => handle(async () => {
   const visit = await getVisit(visitId);
   if (!visit) return fail("Intervention introuvable", 404);
   if (["completed", "cancelled"].includes(visit.status)) return fail("Cette visite n'attend plus de compte rendu", 409);
-  const calls = (await list("follow_ups")).filter((c): c is PhoneCall => "kind" in c);
+  const calls = (await list("follow_ups")).filter((c): c is PhoneCall => "kind" in c && c.kind === "call");
   const age = (c: PhoneCall) => Date.now() - Date.parse(c.startedAt);
   if (calls.some((c) => (c.state === "calling" && age(c) < MINUTE) || (c.state === "talking" && age(c) < 7 * MINUTE))) return fail("Un appel est déjà en cours", 409);
   if (calls.filter((c) => c.state !== "failed" && age(c) < 60 * MINUTE).length >= 15) return fail("Trop d'appels cette heure-ci. Utilise l'appel à l'écran", 429);

@@ -80,3 +80,5 @@ export interface PhoneCall {
   messages: Message[]; turns: number; silences: number;
   ready?: string; // an answer that took too long for the operator and is fetched a moment later
 }
+/** Remembers that the office was told by email, to keep the number of messages low. */
+export interface MailNotice { id: string; visitId: string; kind: "mail"; sentAt: string }

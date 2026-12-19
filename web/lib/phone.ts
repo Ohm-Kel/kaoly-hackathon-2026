@@ -35,7 +35,7 @@ export async function fromTwilio(req: Request): Promise<Record<string, string> |
 
 export async function getCall(id: string): Promise<PhoneCall | null> {
   const row = id.startsWith("CALL-") ? await get("follow_ups", id) : null;
-  return row && "kind" in row ? row : null;
+  return row && "kind" in row && row.kind === "call" ? row : null;
 }
 export const putCall = (call: PhoneCall) => put("follow_ups", call);
 

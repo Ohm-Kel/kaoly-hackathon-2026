@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fail, handle } from "@/lib/api";
-import { get, put } from "@/lib/db/store";
+import { decideDraft, get, put } from "@/lib/db/store";
 import { setStatus } from "@/lib/db/visits";
 const Body = z.object({
   decision: z.enum(["approved", "rejected"]),
@@ -25,7 +25,7 @@ export const POST = (req: Request, ctx: { params: Promise<{ id: string }> }) => 
     ...draft, status: decision, totalHT: total, decidedBy: role, decidedAt: at,
     lines: draft.kind === "quote" && total !== null ? [{ ...draft.lines[0], amount: total }] : draft.lines,
   };
-  await put("drafts", updated);
+  if (!(await decideDraft(draft, updated))) return fail("Ce document a déjà été traité ou vient de changer", 409);
   await put("approvals", { id: crypto.randomUUID(), targetId: draft.id, target: "draft", decision, role, note: note ?? null, createdAt: at });
   if (decision === "approved" && draft.kind === "invoice") await setStatus(draft.visitId, "completed");
   return Response.json({ draft: updated });

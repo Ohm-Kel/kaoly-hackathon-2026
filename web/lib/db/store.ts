@@ -1,14 +1,14 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Approval, Draft, PhoneCall, Report, VisitStatus } from "../types";
+import type { Approval, Draft, MailNotice, PhoneCall, Report, VisitStatus } from "../types";
 
 export interface Tables {
   visit_states: { id: string; visitId: string; status: VisitStatus };
   reports: Report;
   drafts: Draft;
   approvals: Approval;
-  follow_ups: { id: string; visitId: string; snoozedUntil: string } | PhoneCall; // a postponed reminder, or a phone call
+  follow_ups: { id: string; visitId: string; snoozedUntil: string } | PhoneCall | MailNotice; // a postponed reminder, a phone call or an email
 }
 type Name = keyof Tables;
 export class StoreError extends Error {}
@@ -56,4 +56,22 @@ export async function clearAll(): Promise<void> {
     const { error } = await client.from(name).delete().not("id", "is", null);
     if (error) throw new StoreError(`Remise à zéro impossible : ${error.message}`);
   }
+}
+
+/**
+ * Saves a decision only if this exact draft is still waiting. Two people deciding at the same instant:
+ * the database accepts one and the other gets false.
+ */
+export async function decideDraft(before: Draft, after: Draft): Promise<boolean> {
+  if (!client) {
+    const db = local(), now = db.drafts?.[before.id];
+    if (now?.status !== "pending" || now.createdAt !== before.createdAt) return false;
+    db.drafts![before.id] = after;
+    writeFileSync(FILE, JSON.stringify(db, null, 1));
+    return true;
+  }
+  const { data, error } = await client.from("drafts").update({ data: after, updated_at: new Date().toISOString() })
+    .eq("id", before.id).eq("data->>status", "pending").eq("data->>createdAt", before.createdAt).select("id");
+  if (error) throw new StoreError(`Enregistrement impossible : ${error.message}`);
+  return data.length === 1;
 }

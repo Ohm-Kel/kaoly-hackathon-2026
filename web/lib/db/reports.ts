@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { mailOffice } from "../mail";
 import { buildDrafts } from "../pricing/drafts";
 import type { Draft, Report, VisitStatus } from "../types";
 import { get, put } from "./store";
@@ -22,5 +24,6 @@ export async function saveReport(body: Omit<Report, "id" | "createdAt">): Promis
   for (const old of existing)
     if (old && !drafts.some((d) => d.id === old.id)) await put("drafts", { ...old, status: "rejected", decidedBy: "Remplacé par un nouveau compte rendu", decidedAt: report.createdAt });
   await setStatus(visit.id, NEXT[report.outcome] ?? "report_submitted");
+  after(() => mailOffice(visit, report, drafts)); // once the answer has gone out
   return { report, drafts };
 }
