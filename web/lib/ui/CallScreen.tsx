@@ -67,10 +67,8 @@ export function CallScreen({ visit, onDone, onForm }: {
       if (turn.current !== id) return;
       const next: Message[] = [...history, { role: "assistant", text: r.reply }];
       setMessages(next); setFacts(r.report); setPhase("speaking");
-      hush.current = speak(r.reply, () => {
-        if (turn.current !== id) return;
-        if (r.done && r.report) submit(r.report, next, id); else hear();
-      });
+      if (r.done && r.report) return submit(r.report, next, id); // confirmed: saved at once, not after a goodbye that may be cut short
+      hush.current = speak(r.reply, () => { if (turn.current === id) hear(); });
     } catch (e) { if (turn.current === id) { setError((e as Error).message); setPhase("failed"); } }
   }, [visit.id, hear, submit]);
 
