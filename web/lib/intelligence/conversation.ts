@@ -219,7 +219,7 @@ const responseBody = z.object({
 
 export async function converse(visit: InterventionPacket, messages: Message[]): Promise<ConversationReply> {
   // The opening line never depends on the model: the call starts at once.
-  if (!messages.length) return { reply: `Bonjour, c'est l'assistant de Brévane. Ta visite chez ${visit.customer.name} est terminée ?`, done: false, report: null };
+  if (!messages.length) return { reply: `Bonjour, ici Brévane IA. Ta visite chez ${visit.customer.name} est terminée ?`, done: false, report: null };
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new ConversationError(503, "Assistant non configuré.");
   const { id, branch, status, type, problem } = visit;
