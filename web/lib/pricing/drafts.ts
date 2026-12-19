@@ -1,10 +1,18 @@
 /** Turns a technician report into drafts for a person to approve. Nothing is ever sent from here. */
 import type { Check, Draft, Level, Report, Visit } from "../types";
-import { UNSURE } from "../ui/labels";
+import QUOTES from "@/data/quotes.json";
+import { euros, UNSURE } from "../ui/labels";
 import { PARTS, priceVisit } from "./engine";
 
 const worst = (checks: Check[]): Level =>
   checks.some((c) => c.level === "red") ? "red" : checks.some((c) => c.level === "orange") ? "orange" : "green";
+
+/** The middle price of the company's own past replacement quotes: for this machine type if there are enough, otherwise for all. */
+export function replacementPrice(type: string | undefined) {
+  if (!type) return null;
+  const key = type.toLowerCase(), same = (QUOTES.byType as Record<string, typeof QUOTES.general | undefined>)[key];
+  return same ? { ...same, about: `ce type d'appareil (${key})` } : { ...QUOTES.general, about: "tous types d'appareils, faute d'assez de devis pour celui-ci" };
+}
 
 export function buildDrafts(visit: Visit, report: Report): Draft[] {
   if (report.outcome === "not_finished") return [];
@@ -43,10 +51,13 @@ export function buildDrafts(visit: Visit, report: Report): Draft[] {
   const drafts: Draft[] = [{ ...base, id: `FAC-${visit.id}`, kind: "invoice", lines, totalHT, checks, level: worst(checks) }];
 
   if (report.outcome === "replace") {
-    const quoteChecks: Check[] = [{ level: "red", text: "Prix à saisir : il n'existe pas de tarif catalogue pour un appareil neuf" }];
+    const price = replacementPrice(visit.equipment?.type);
+    const quoteChecks: Check[] = price
+      ? [{ level: "orange", text: `Prix proposé d'après ${price.n.toLocaleString("fr-FR")} anciens devis de Brévane pour ${price.about} : la moitié se situe entre ${euros(price.low)} et ${euros(price.high)} HT. À ajuster selon le modèle choisi` }]
+      : [{ level: "red", text: "Prix à saisir : l'appareil n'est pas identifié" }];
     drafts.push({
-      ...base, id: `DEV-${visit.id}`, kind: "quote", totalHT: null, checks: quoteChecks, level: "red",
-      lines: [{ label: `Remplacement : ${visit.equipment?.type ?? "appareil"}`, detail: "Fourniture, pose et reprise de l'ancien appareil", amount: 0 }],
+      ...base, id: `DEV-${visit.id}`, kind: "quote", totalHT: price?.mid ?? null, checks: quoteChecks, level: worst(quoteChecks),
+      lines: [{ label: `Remplacement : ${visit.equipment?.type ?? "appareil"}`, detail: "Fourniture, pose et reprise de l'ancien appareil", amount: price?.mid ?? 0 }],
     });
   }
   return drafts;

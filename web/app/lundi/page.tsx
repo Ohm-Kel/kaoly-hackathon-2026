@@ -24,10 +24,12 @@ const figure = "font-semibold tracking-[-0.045em] whitespace-nowrap tabular-nums
 export default function Lundi() {
   const { data, error, reload } = useApi<Data>("/api/lundi", 10000);
   const [busy, setBusy] = useState(false);
+  const [prepared, setPrepared] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   async function decide(id: string, decision: "approved" | "rejected") {
     setBusy(true); setProblem(null);
-    try { await call(`/api/recommendations/${id}`, { decision }); reload(); } catch (e) { setProblem((e as Error).message); } finally { setBusy(false); }
+    setPrepared(0);
+    try { const done = await call<{ prepared: number }>(`/api/recommendations/${id}`, { decision }); setPrepared(done.prepared); reload(); } catch (e) { setProblem((e as Error).message); } finally { setBusy(false); }
   }
   const docs = data?.pendingDocuments, recs = data?.recommendations ?? [];
   const decided = recs.filter((r) => r.status !== "pending").length;
@@ -61,8 +63,8 @@ export default function Lundi() {
               <Disclosure label={r.evidence.length > 1 ? `Voir les ${r.evidence.length} premiers dossiers` : "Voir le dossier"}><ul className="max-w-3xl divide-y divide-line border-y border-line text-sm">{r.evidence.map((e) => <li key={e.sourceIds.join()} className="py-3 wrap-anywhere">{e.sourceIds[0].startsWith("PLAN-") ? <Link className="font-medium text-accent-ink underline underline-offset-2" href={`/regulation?visite=${e.sourceIds[0]}`}>{e.text}</Link> : e.text}<span className="block text-xs text-mute">{e.sourceIds.join(", ")}</span></li>)}</ul></Disclosure>
               <p className="max-w-3xl text-sm text-mute">{r.caution}</p></div></div>
           <div className="grid content-start gap-3 sm:pl-21 lg:pl-0">
-            {r.status === "pending" ? <><div className="flex flex-wrap gap-2 lg:grid"><Button variant="primary" className="min-h-12" disabled={busy} onClick={() => decide(r.id, "approved")}>À faire cette semaine</Button><Button disabled={busy} onClick={() => decide(r.id, "rejected")}>Pas maintenant</Button></div><p className="flex items-center gap-1.5 text-sm text-mute"><Clock className="size-3.5" aria-hidden />Proposé, à décider</p></>
-              : <><Badge tone={r.status === "approved" ? "good" : "neutral"} icon={r.status === "approved" ? Check : Clock}>{r.status === "approved" ? "Décidé : à faire cette semaine" : "Reporté"}</Badge><div><Button disabled={busy} onClick={() => decide(r.id, r.status === "approved" ? "rejected" : "approved")}>{r.status === "approved" ? "Reporter" : "Finalement, à faire"}</Button></div></>}</div>
+            {r.status === "pending" ? <><div className="flex flex-wrap gap-2 lg:grid"><Button variant="primary" className="min-h-12" disabled={busy} onClick={() => decide(r.id, "approved")}>{r.id === "REC-factures-a-faire" ? `Préparer les ${r.count} factures` : "À faire cette semaine"}</Button><Button disabled={busy} onClick={() => decide(r.id, "rejected")}>Pas maintenant</Button></div><p className="flex items-center gap-1.5 text-sm text-mute"><Clock className="size-3.5" aria-hidden />Proposé, à décider</p></>
+              : <><Badge tone={r.status === "approved" ? "good" : "neutral"} icon={r.status === "approved" ? Check : Clock}>{r.status !== "approved" ? "Reporté" : r.id === "REC-factures-a-faire" ? "Brouillons préparés" : "Décidé : à faire cette semaine"}</Badge>{r.id === "REC-factures-a-faire" && r.status === "approved" && <><p className="text-sm text-mute" role="status">{prepared > 0 ? `${prepared} brouillons viennent d'être envoyés au bureau.` : "Les brouillons sont au bureau."} Chacun reste à valider.</p><Link className={buttonClass()} href="/bureau">Voir les brouillons<ArrowRight className="size-4" aria-hidden /></Link></>}<div><Button disabled={busy} onClick={() => decide(r.id, r.status === "approved" ? "rejected" : "approved")}>{r.status === "approved" ? "Reporter" : "Finalement, à faire"}</Button></div></>}</div>
         </article></li>)}</ol></section>
       <div className="flex flex-wrap items-center justify-between gap-4"><p className="text-lg"><b className="font-semibold">{docs.count ? `${docs.count} document${docs.count > 1 ? "s" : ""} à valider au bureau` : "Aucun document en attente au bureau"}</b>{docs.count > 0 && <span className="text-mute">, {euros(docs.totalHT)} HT</span>}</p>
         <Link className={buttonClass()} href="/bureau">Ouvrir les documents<ArrowRight className="size-4" aria-hidden /></Link></div></>}

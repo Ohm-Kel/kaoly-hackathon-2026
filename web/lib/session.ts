@@ -1,0 +1,33 @@
+/** Signed session cookie. Server-side only. Demonstration accounts have no password, so that anyone can try every role. */
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { ROLES, type Session } from "./roles";
+export const COOKIE = "pp-session";
+export const LASTS = 12 * 3600; // seconds
+
+export class AccessError extends Error { constructor(public status: 401 | 403, message: string) { super(message); } }
+function sign(text: string) {
+  const secret = process.env.SESSION_SECRET?.trim() || process.env.SUPABASE_SECRET_KEY?.trim() || (process.env.VERCEL ? "" : "development only");
+  if (!secret) throw new Error("No session secret");
+  return createHmac("sha256", secret).update(`session:${text}`).digest("base64url");
+}
+export function seal(session: Session): string {
+  const body = Buffer.from(JSON.stringify({ ...session, until: Date.now() + LASTS * 1000 })).toString("base64url");
+  return `${body}.${sign(body)}`;
+}
+export function unseal(value: string | undefined): Session | null {
+  const [body, mark] = (value ?? "").split(".");
+  if (!body || !mark) return null;
+  const a = Buffer.from(mark), b = Buffer.from(sign(body));
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const { until, ...session } = JSON.parse(Buffer.from(body, "base64url").toString()) as Session & { until: number };
+    return until > Date.now() && Object.hasOwn(ROLES, session.role) ? session : null;
+  } catch { return null; }
+}
+export const sessionOf = (req: Request) => unseal(req.headers.get("cookie")?.split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1));
+
+/** A technician only reaches the visits planned for them. */
+export function guardVisit(req: Request, visit: { technician: { id: string } } | null) {
+  const s = sessionOf(req);
+  if (s?.role === "technicien" && visit && visit.technician.id !== s.technicianId) throw new AccessError(403, "Cette visite est confiée à un autre technicien");
+}

@@ -1,20 +1,28 @@
 "use client";
 import { Pause, Play } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Button } from "./kit";
+import { ROLES, type Role } from "../roles";
+import { Button, cn, Failure } from "./kit";
+import { enter } from "./session";
 import { Sphere, type SphereName } from "./Sphere";
 
 /** `at` is the resting place on the orbit, clockwise from the right. */
-const PLACES: { href: string; name: string; sphere: SphereName; at: string }[] = [
-  { href: "/lundi", name: "Lundi", sphere: "lundi", at: "137deg" }, { href: "/regulation", name: "Interventions", sphere: "interventions", at: "223deg" },
-  { href: "/technicien", name: "Technicien", sphere: "technicien", at: "317deg" }, { href: "/bureau", name: "Documents", sphere: "documents", at: "43deg" }];
+const PLACES: { role: Role; sphere: SphereName; at: string }[] = [
+  { role: "direction", sphere: "lundi", at: "137deg" }, { role: "regulation", sphere: "interventions", at: "223deg" },
+  { role: "technicien", sphere: "technicien", at: "317deg" }, { role: "bureau", sphere: "documents", at: "43deg" }];
 const TURN_SECONDS = 160;
 
-/** The four rooms of the product, drifting around its name. The orbit slows to a stop under a pointer, a finger or keyboard focus. */
+/** The four people of the product, drifting around its name: choosing one signs in. The orbit slows to a stop under a pointer, a finger or keyboard focus. */
 export function Orbit({ children }: { children: React.ReactNode }) {
   const list = useRef<HTMLUListElement>(null), held = useRef(false), stopped = useRef(false);
   const [paused, setPaused] = useState(false);
+  const [busy, setBusy] = useState<Role | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  async function go(role: Role) {
+    if (role === "technicien") return location.assign("/connexion?role=technicien"); // a technician also says who they are
+    setBusy(role); setProblem(null);
+    try { await enter(role, ROLES[role].home); } catch (e) { setProblem((e as Error).message); setBusy(null); }
+  }
   useEffect(() => {
     const wide = matchMedia("(min-width: 1024px) and (min-height: 640px)"), still = matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0, before = 0, angle = 0, speed = 0;
@@ -30,11 +38,11 @@ export function Orbit({ children }: { children: React.ReactNode }) {
   }, []);
   const hold = (on: boolean) => () => { held.current = on; };
   return <div className="orbit-stage grid gap-10">
-    <div className="orbit-title text-center">{children}</div>
-    <ul ref={list} className="orbit">{PLACES.map(({ href, name, sphere, at }, i) => <li key={href} className="orbit-item" style={{ "--at": at } as CSSProperties}>
-      <Link href={href} className="group block rounded-full focus-visible:outline-offset-8" onPointerEnter={hold(true)} onPointerLeave={hold(false)} onFocus={hold(true)} onBlur={hold(false)}>
+    <div className="orbit-title text-center">{children}{problem && <div className="mx-auto mt-4 max-w-sm text-left"><Failure message={problem} /></div>}</div>
+    <ul ref={list} className="orbit">{PLACES.map(({ role, sphere, at }, i) => <li key={role} className="orbit-item" style={{ "--at": at } as CSSProperties}>
+      <button type="button" disabled={busy !== null} aria-label={`Entrer : ${ROLES[role].label}`} onClick={() => go(role)} className={cn("group block rounded-full focus-visible:outline-offset-8", busy === role && "animate-breathe")} onPointerEnter={hold(true)} onPointerLeave={hold(false)} onFocus={hold(true)} onBlur={hold(false)}>
         <span className="orbit-ball max-lg:animate-float" style={{ animationDelay: `${i * -1.7}s` }}><Sphere name={sphere} eager className="size-full" /></span>
-        <span className="orbit-name text-lg font-medium tracking-[-0.01em] underline-offset-8 decoration-accent decoration-2 group-hover:underline xl:text-xl">{name}</span></Link></li>)}</ul>
+        <span className="orbit-name text-lg font-medium tracking-[-0.01em] underline-offset-8 decoration-accent decoration-2 group-hover:underline xl:text-xl">{ROLES[role].label}</span></button></li>)}</ul>
     <Button variant="ghost" size="icon" className="absolute right-0 -bottom-12 rounded-full! not-lg:hidden motion-reduce:hidden" aria-label={paused ? "Reprendre le mouvement" : "Arrêter le mouvement"} onClick={() => { stopped.current = !paused; setPaused(!paused); }}>
       {paused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}</Button>
   </div>;

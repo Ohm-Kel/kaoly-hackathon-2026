@@ -1,0 +1,24 @@
+/** Who can open what. One table for the menu, the pages and the server. */
+export type Role = "direction" | "regulation" | "technicien" | "bureau";
+export interface Session { role: Role; technicianId?: string; name?: string }
+
+export const ROLES: Record<Role, { label: string; text: string; home: string; pages: string[]; api: string[] }> = {
+  direction: { label: "Direction", text: "Les décisions de la semaine et la signature des gros devis", home: "/lundi", pages: ["/lundi", "/regulation", "/bureau", "/connexions"],
+    api: ["/api/lundi", "/api/recommendations", "/api/documents", "/api/reports", "/api/visits", "/api/interventions", "/api/preflight", "/api/parts", "/api/connexions"] },
+  regulation: { label: "Régulation", text: "Vérifier que chaque trajet est utile", home: "/regulation", pages: ["/regulation"],
+    api: ["/api/visits", "/api/interventions", "/api/preflight", "/api/parts", "/api/brief"] },
+  technicien: { label: "Technicien", text: "Ses visites du jour et son compte rendu", home: "/technicien", pages: ["/technicien"],
+    api: ["/api/visits", "/api/brief", "/api/follow-ups", "/api/conversation", "/api/reports", "/api/calls"] },
+  bureau: { label: "Bureau", text: "Factures et devis à valider", home: "/bureau", pages: ["/bureau", "/connexions"],
+    api: ["/api/documents", "/api/reports", "/api/visits", "/api/connexions"] },
+};
+/** Open without signing in: signing in itself, the parts list, the phone operator, and the API, which has its own keys. */
+export const PUBLIC_API = ["/api/connexion", "/api/catalogue", "/api/calls/voice", "/api/calls/status", "/api/demo/reset", "/api/v1"];
+export const PAGES = ["/lundi", "/regulation", "/technicien", "/bureau", "/connexions"];
+
+const under = (path: string, roots: string[]) => roots.some((r) => path === r || path.startsWith(`${r}/`));
+export const isPublicApi = (path: string) => under(path, PUBLIC_API);
+export const isPage = (path: string) => under(path, PAGES);
+export const mayOpen = (role: Role, path: string) => under(path, path.startsWith("/api/") ? ROLES[role].api : ROLES[role].pages);
+/** The people who can open this page, the one it was made for first. */
+export const rolesFor = (path: string) => (Object.keys(ROLES) as Role[]).filter((r) => mayOpen(r, path)).sort((a, b) => Number(ROLES[b].home === path) - Number(ROLES[a].home === path));

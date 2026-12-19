@@ -6,6 +6,7 @@ import { call, useApi } from "@/lib/ui/api";
 import { Badge, Button, cn, Disclosure, Empty, Facts, Failure, Field, IconTile, inputClass, LEVEL_ICON, LEVEL_TONE, Loading, Notice, Page, Section } from "@/lib/ui/kit";
 import { day, euros, TYPE } from "@/lib/ui/labels";
 import { Sphere } from "@/lib/ui/Sphere";
+import { useSession } from "@/lib/ui/session";
 import { ReportSummary } from "@/lib/ui/ReportSummary";
 import { ReportForm } from "@/lib/ui/ReportForm";
 type Doc = { draft: Draft; visit: Visit | null; report: Report | null };
@@ -25,30 +26,33 @@ export default function Office() {
   useEffect(() => { const asked = new URLSearchParams(location.search).get("document"); if (asked) setId(asked); }, []); // link in the email
   const [fix, setFix] = useState(false);
   const [price, setPrice] = useState("");
-  const [ceo, setCeo] = useState(false);
+  const ceo = useSession()?.role === "direction";
+  const [toSign, setToSign] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const docs = [...(data?.documents ?? [])].sort((a, b) => Number(a.draft.status !== "pending") - Number(b.draft.status !== "pending"));
   const doc = docs.find((d) => d.draft.id === id) ?? docs[0];
-  const pick = (next: string) => { setId(next); setFix(false); setPrice(""); setCeo(false); setProblem(null); };
+  const pick = (next: string) => { setId(next); setFix(false); setPrice(""); setToSign(false); setProblem(null); };
   async function decide(decision: "approved" | "rejected") {
-    setBusy(true); setProblem(null);
-    const amount = Number(price.replace(/\s/g, "").replace(",", "."));
+    setBusy(true); setProblem(null); setToSign(false);
+    const amount = Number(asked.replace(/\s/g, "").replace(",", "."));
     try {
-      await call(`/api/documents/${doc.draft.id}/approve`, { decision, role: ceo ? "ceo" : "office", ...(doc.draft.kind === "quote" && price ? { totalHT: amount } : {}) });
+      const done = await call<{ toSign?: boolean }>(`/api/documents/${doc.draft.id}/approve`, { decision, ...(doc.draft.kind === "quote" && asked ? { totalHT: amount } : {}) });
+      setToSign(done.toSign === true);
       setId(doc.draft.id); setPrice(""); reload();
     } catch (e) { setProblem((e as Error).message); } finally { setBusy(false); }
   }
+  const asked = price || (doc?.draft.kind === "quote" && doc.draft.totalHT !== null ? doc.draft.totalHT.toLocaleString("fr-FR", { useGrouping: false, maximumFractionDigits: 2 }) : ""); // the proposed price, until someone changes it
   const draft = doc?.draft, report = doc?.report, visit = doc?.visit;
   const waiting = docs.filter((d) => d.draft.status === "pending"), closed = docs.filter((d) => d.draft.status !== "pending");
   const blocked = draft?.kind === "invoice" && draft.level === "red";
   const open = draft ? draft.checks.filter((c) => c.level !== "green") : [];
   const queue = (title: string, list: Doc[]) => list.length > 0 && <section><h2 className="px-1 pb-3 text-lg font-semibold tracking-[-0.02em]">{title} <span className="font-normal text-mute tabular-nums">({list.length})</span></h2>
-    <ul className="grid gap-2.5">{list.map(({ draft: d, visit: v }) => { const todo = d.checks.filter((c) => c.level !== "green"); return <li key={d.id}>
+    <ul className="grid grid-cols-[minmax(0,1fr)] gap-2.5">{list.map(({ draft: d, visit: v }) => { const todo = d.checks.filter((c) => c.level !== "green"); return <li key={d.id}>
       <button type="button" aria-current={d.id === draft?.id} onClick={() => pick(d.id)} className={cn("flex w-full items-center gap-3.5 rounded-2xl border border-line bg-card/70 p-4 text-left transition hover:border-field hover:bg-card", d.id === draft?.id && "lg:border-accent lg:bg-accent-soft lg:shadow-[inset_4px_0_0_var(--color-accent)]")}>
-        <IconTile icon={FileText} size="lg" className="max-sm:hidden lg:hidden xl:grid" /><span className="grid min-w-0 flex-1 gap-1"><span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{v?.customer.name ?? d.visitId}</span><span className="shrink-0 text-sm font-semibold tabular-nums">{d.totalHT === null ? "—" : `${euros(d.totalHT)} HT`}</span></span>
+        <IconTile icon={FileText} size="lg" className="max-sm:hidden lg:hidden xl:grid" /><span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1"><span className="flex items-baseline justify-between gap-3"><span className="truncate font-medium">{v?.customer.name ?? d.visitId}</span><span className="shrink-0 text-sm font-semibold tabular-nums">{d.totalHT === null ? "—" : `${euros(d.totalHT)} HT`}</span></span>
           <span className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-mute">{KIND[d.kind]} · {v ? TYPE[v.type] : d.visitId} · reçu le {when(d.createdAt)}</span><State draft={d} /></span>
-          {d.status === "pending" && todo[0] && <span className="text-xs wrap-anywhere text-mute">{todo[0].text}{todo.length > 1 && ` (+ ${todo.length - 1})`}</span>}</span>
+          {d.status === "pending" && todo[0] && <span className="line-clamp-2 text-xs wrap-anywhere text-mute">{todo[0].text}{todo.length > 1 && ` (+ ${todo.length - 1})`}</span>}</span>
         <ChevronRight className="size-4 shrink-0 text-mute lg:hidden" aria-hidden /></button></li>; })}</ul></section>;
 
   return <Page stacked title="Documents" lead="Factures et devis à vérifier" intro="Les prix viennent du barème et du contrat. Rien n'est envoyé sans votre accord.">
@@ -56,7 +60,7 @@ export default function Office() {
     {!data && !error && <Loading label="Chargement des documents" />}
     {data && !docs.length && <Empty icon={Inbox} title="Aucun document pour l'instant">Ils arrivent ici dès qu'un technicien envoie son compte rendu.</Empty>}
     {doc && draft && <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[21rem_minmax(0,1fr)] xl:grid-cols-[29rem_minmax(0,1fr)]">
-      <div tabIndex={-1} className={cn("grid content-start gap-7 lg:glass lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:rounded-3xl lg:p-5", id && "max-lg:hidden")}>{queue("Documents à valider", waiting)}{queue("Déjà traités", closed)}</div>
+      <div tabIndex={-1} className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-7 lg:glass lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:rounded-3xl lg:p-5", id && "max-lg:hidden")}>{queue("Documents à valider", waiting)}{queue("Déjà traités", closed)}</div>
       <article key={draft.id} className={cn("min-w-0", !id && "hidden lg:block")} aria-labelledby="doc-title">
         <Button variant="ghost" className="mb-3 -ml-2 lg:hidden" onClick={() => { setId(null); setFix(false); setProblem(null); }}><ArrowLeft className="size-4" aria-hidden />Retour aux documents</Button>
         <div className="glass relative rounded-3xl"><Sphere name="documents" eager className="absolute! -top-16 right-5 w-28 sm:right-10 sm:w-40 xl:-top-20 xl:right-12 xl:w-56" />
@@ -73,7 +77,7 @@ export default function Office() {
                 <ReportSummary report={report} label={(ref) => catalogue.find((c) => c.ref === ref)?.label ?? ref} />
                 <p className="text-xs text-mute">Saisi {report.source === "voice" ? "à la voix" : "à la main"} par le technicien</p>
                 {report.transcript.length > 0 && <Disclosure label="Paroles du technicien"><ul className="grid gap-1.5 text-sm">{report.transcript.filter((m) => m.role === "technician").map((m, i) => <li key={i} className="wrap-anywhere">« {m.text} »</li>)}</ul></Disclosure>}</Section>}
-              {visit && <Section title="Visite" icon={Wrench}><Facts items={[["Intervention", `${TYPE[visit.type]} du ${day(visit.date)}`], ["Technicien", `${visit.technician.name}, ${visit.branch}`], ["Appareil", visit.equipment && `${visit.equipment.type}, ${visit.equipment.brand}`], ["Contrat", visit.contract?.plan ?? "Aucun"], ["Numéro", draft.visitId]]} /></Section>}
+              {visit && <Section title="Visite" icon={Wrench}><Facts items={[["Intervention", `${TYPE[visit.type]} du ${day(visit.date)}`], ["Technicien", visit.technician.name && `${visit.technician.name}, ${visit.branch}`], ["Appareil", visit.equipment && `${visit.equipment.type}, ${visit.equipment.brand}`], ["Contrat", visit.contract?.plan ?? "Aucun"], ["Agence", !visit.technician.name && visit.branch], ["Numéro", draft.visitId]]} /></Section>}
             </div>
             <Section title="Aperçu du document" icon={FileText} aside={<Badge>Brouillon, non envoyé</Badge>}>
               <div className="rounded-sm border border-line bg-card shadow-lift"><div className="flex flex-wrap justify-between gap-3 border-b border-line p-5 text-sm"><div><p className="font-semibold">Brévane Froid &amp; Cuisine</p><p className="text-mute">{KIND[draft.kind]}, brouillon {draft.id}</p></div>
@@ -86,10 +90,11 @@ export default function Office() {
           <footer className="grid gap-4 rounded-b-3xl border-t-2 border-accent/60 p-5 sm:px-8">
             {problem && <Failure message={problem} />}
             {draft.status === "pending" ? <>
-              {draft.kind === "quote" && <div className="grid items-end gap-3 sm:grid-cols-[14rem_1fr]"><Field label="Prix du devis, en euros HT"><input className={inputClass} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
-                <label className="flex min-h-10 items-center gap-2.5 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-accent" checked={ceo} onChange={(e) => setCeo(e.target.checked)} />Signature de la présidente (obligatoire au-delà de 20 000 €)</label></div>}
-              <div className="flex flex-wrap items-center gap-2.5"><p className="mr-auto flex items-center gap-2 text-accent-ink max-xl:basis-full"><Info className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />Validation humaine requise.</p><Button variant="primary" className="min-h-12 px-8! max-sm:basis-full" disabled={busy || (draft.kind === "invoice" ? blocked : !price)} onClick={() => decide("approved")}><Check className="size-4" aria-hidden />Valider</Button>
-                <Button className="min-h-12 max-sm:flex-1" disabled={busy} onClick={() => setFix(true)}><PencilLine className="size-4" aria-hidden />{blocked ? "Corriger pour pouvoir valider" : "Corriger le compte rendu"}</Button>
+              {draft.kind === "quote" && <div className="grid items-end gap-3 sm:grid-cols-[14rem_1fr]"><Field label="Prix du devis, en euros HT"><input className={inputClass} inputMode="decimal" value={asked} onChange={(e) => setPrice(e.target.value || " ")} /></Field>
+                <p className="text-sm text-mute">{ceo ? "Votre validation vaut signature." : "Au-delà de 20 000 €, le devis part à la signature de la présidente."}</p></div>}
+              {toSign && <Notice tone="good" role="status" title="Prix enregistré">Le devis attend maintenant la signature de la présidente, dans ses documents.</Notice>}
+              <div className="flex flex-wrap items-center gap-2.5"><p className="mr-auto flex items-center gap-2 text-accent-ink max-xl:basis-full"><Info className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />Validation humaine requise.</p><Button variant="primary" className="min-h-12 px-8! max-sm:basis-full" disabled={busy || (draft.kind === "invoice" ? blocked : !asked.trim())} onClick={() => decide("approved")}><Check className="size-4" aria-hidden />Valider</Button>
+                {report && <Button className="min-h-12 max-sm:flex-1" disabled={busy} onClick={() => setFix(true)}><PencilLine className="size-4" aria-hidden />{blocked ? "Corriger pour pouvoir valider" : "Corriger le compte rendu"}</Button>}
                 <Button variant="danger" className="min-h-12 max-sm:flex-1" disabled={busy} onClick={() => decide("rejected")}>Refuser</Button></div></>
             : <Notice role="status" tone={draft.status === "approved" ? "good" : "warn"} title={`${STATE[draft.status]}${draft.decidedAt ? ` le ${new Date(draft.decidedAt).toLocaleString("fr-FR")}` : ""}${draft.decidedBy === "ceo" ? ", par la présidente" : draft.decidedBy === "office" ? ", par le bureau" : draft.decidedBy ? `. ${draft.decidedBy}` : ""}`}>{draft.status === "approved" && "Rien n'a été envoyé au client depuis cet écran."}</Notice>}
           </footer></>}</div></article></div>}

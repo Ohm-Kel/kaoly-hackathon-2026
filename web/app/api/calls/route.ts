@@ -4,6 +4,7 @@ import { fail, handle } from "@/lib/api";
 import { list } from "@/lib/db/store";
 import { getVisit } from "@/lib/db/visits";
 import { codeMatches, dial, origin, phoneConfig, putCall } from "@/lib/phone";
+import { guardVisit } from "@/lib/session";
 import type { PhoneCall } from "@/lib/types";
 export const dynamic = "force-dynamic";
 const Body = z.object({ visitId: z.string().max(40), code: z.string().max(40) });
@@ -17,6 +18,7 @@ export const POST = (req: Request) => handle(async () => {
   if (!codeMatches(code, config.code)) return fail("Code incorrect", 403);
   const visit = await getVisit(visitId);
   if (!visit) return fail("Intervention introuvable", 404);
+  guardVisit(req, visit);
   if (["completed", "cancelled"].includes(visit.status)) return fail("Cette visite n'attend plus de compte rendu", 409);
   const calls = (await list("follow_ups")).filter((c): c is PhoneCall => "kind" in c && c.kind === "call");
   const age = (c: PhoneCall) => Date.now() - Date.parse(c.startedAt);

@@ -1,4 +1,5 @@
 /**
+ * Signs in as the president (one click, no password), then reads.
  * Read-only smoke test of the intelligence APIs. Writes nothing to the database.
  * Run: node scripts/data/smoke_test.mjs https://the-public-url
  */
@@ -10,11 +11,15 @@ const load = (f) => JSON.parse(readFileSync(new URL(`../../web/data/${f}`, impor
 const expected = new Map(load("visits.json").map((v) => [v.id, v]));
 let failed = 0, warned = 0;
 
+const entered = await fetch(`${base}/api/connexion`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "direction" }) });
+const cookie = entered.headers.get("set-cookie")?.split(";")[0];
+if (!cookie) { console.error("Could not sign in", entered.status); process.exit(1); }
+
 async function call(path, body) {
   const started = Date.now();
   const res = await fetch(`${base}${path}`, {
-    signal: AbortSignal.timeout(20000),
-    ...(body !== undefined && { method: "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }),
+    signal: AbortSignal.timeout(20000), headers: { cookie },
+    ...(body !== undefined && { method: "POST", headers: { "content-type": "application/json", cookie }, body: typeof body === "string" ? body : JSON.stringify(body) }),
   });
   const text = await res.text();
   let json = null;
